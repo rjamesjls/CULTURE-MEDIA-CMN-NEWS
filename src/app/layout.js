@@ -9,6 +9,25 @@ import Script from 'next/script';
 import { headers } from 'next/headers';
 import RadioPlayer from '@/components/RadioPlayer';
 import { ArticleHeaderProvider } from '@/context/ArticleHeaderContext';
+import NativeAppBridge from '@/components/NativeAppBridge';
+
+// App mobile (Capacitor, dossier mobile-app/) : l'app ajoute "AfolukuTVApp/" à son user-agent.
+const NATIVE_APP_UA = 'AfolukuTVApp/';
+
+// Dans l'app uniquement : viewport-fit=cover pour gérer l'encoche et la barre de gestes.
+export async function generateViewport() {
+  const ua = (await headers()).get('user-agent') || '';
+  const base = { width: 'device-width', initialScale: 1 };
+  return ua.includes(NATIVE_APP_UA) ? { ...base, viewportFit: 'cover' } : base;
+}
+
+// Pose html.native-app (+ native-ios / native-android) avant le premier affichage.
+// Sans effet dans un navigateur classique.
+const NATIVE_APP_BOOT_SCRIPT = `(function(){try{
+var ua=navigator.userAgent||'';
+if(ua.indexOf('${NATIVE_APP_UA}')===-1)return;
+document.documentElement.classList.add('native-app',/android/i.test(ua)?'native-android':'native-ios');
+}catch(e){}})();`;
 
 export const metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || 'https://www.afolukutv.com'),
@@ -47,8 +66,9 @@ export default async function RootLayout({ children }) {
   const lang = headersList.get('x-lang') || 'fr';
 
   return (
-    <html lang={lang}>
+    <html lang={lang} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: NATIVE_APP_BOOT_SCRIPT }} />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
         <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@400;500;600;700&family=Montserrat:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
         {/* Google Analytics */}
@@ -63,6 +83,7 @@ export default async function RootLayout({ children }) {
         </Script>
       </head>
       <body>
+        <NativeAppBridge />
         <ArticleHeaderProvider>
           <PublicOnly>
             <HeaderWrapper>

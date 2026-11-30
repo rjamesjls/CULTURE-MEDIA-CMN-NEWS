@@ -1,0 +1,204 @@
+name: Build & Deploy iOS (A FOLUKU TV)
+
+# Construit l'app iOS sur un Mac de GitHub (pas besoin de Xcode sur ton Mac)
+# et l'envoie sur App Store Connect / TestFlight.
+#
+# Lancement : onglet Actions → « Build & Deploy iOS » → Run workflow,
+# ou en poussant un tag mobile-v1.0.0, mobile-v1.0.1, …
+#
+# Secrets GitHub nécessaires (mêmes valeurs que pour BoLivro, sauf le profil) :
+#   APPLE_TEAM_ID                      ex. BLGWW8767T
+#   APPLE_CERTIFICATE_BASE64           certificat « Apple Distribution » (.p12) en base64
+#   APPLE_CERTIFICATE_PASSWORD         mot de passe du .p12
+#   APPLE_PROVISIONING_PROFILE_BASE64  profil App Store de com.afolukutv.app, nommé
+#                                      « AFOLUKU TV AppStore Profile », en base64
+#   APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_ISSUER_ID / APP_STORE_CONNECT_API_KEY
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_to_app_store:
+        description: 'Uploader sur TestFlight / App Store Connect ?'
+        required: true
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'mobile-v*'
+      - 'ios-*'
+
+env:
+  BUNDLE_ID: com.afolukutv.app
+  PROFILE_NAME: AFOLUKU TV AppStore Profile
+
+jobs:
+  build-ios:
+    name: Build & Upload iOS App
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: 📥 Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: 🧾 Vérifier les secrets Apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+        run: |
+          MISSING=""
+          [ -z "$APPLE_TEAM_ID" ] && MISSING="$MISSING APPLE_TEAM_ID"
+          [ -z "$CERT" ] && MISSING="$MISSING APPLE_CERTIFICATE_BASE64"
+          [ -z "$PROFILE" ] && MISSING="$MISSING APPLE_PROVISIONING_PROFILE_BASE64"
+          [ -z "$KEY_ID" ] && MISSING="$MISSING APP_STORE_CONNECT_KEY_ID"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Secrets manquants :$MISSING (GitHub → Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - name: ⚙️ Configurer Node.js (Capacitor 9 demande Node 24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: mobile-app/package-lock.json
+
+      - name: 📦 Installer les dépendances NPM
+        working-directory: mobile-app
+        run: npm ci || npm install
+
+      - name: 🔄 Synchroniser avec Capacitor iOS
+        working-directory: mobile-app
+        run: npx cap sync ios
+
+      - name: 🍎 Sélectionner la version la plus récente de Xcode
+        run: |
+          LATEST_XCODE=$(find /Applications -maxdepth 1 -name "Xcode*.app" | sort -V | tail -n 1)
+          echo "Xcode sélectionné : $LATEST_XCODE"
+          [ -n "$LATEST_XCODE" ] && sudo xcode-select -s "$LATEST_XCODE"
+          xcodebuild -version
+
+      - name: 🔐 Installer le Certificat Apple et le Profil de Distribution
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ github.run_id }}-keychain
+        run: |
+          KEYCHAIN_PATH=$RUNNER_TEMP/build.keychain
+          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+
+          CERT_PATH=$RUNNER_TEMP/certificate.p12
+          echo "$BUILD_CERTIFICATE_BASE64" | base64 --decode > $CERT_PATH
+          security import $CERT_PATH -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+          security list-keychain -d user -s $KEYCHAIN_PATH $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          PROFILE_PATH=$RUNNER_TEMP/profile.mobileprovision
+          echo "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode > $PROFILE_PATH
+          PROFILE_PLIST=$(security cms -D -i $PROFILE_PATH)
+          UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< "$PROFILE_PLIST")
+          NAME=$(/usr/libexec/PlistBuddy -c "Print Name" /dev/stdin <<< "$PROFILE_PLIST")
+          cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/${UUID}.mobileprovision
+          # On utilise le nom réel du profil, même s'il diffère de PROFILE_NAME.
+          echo "PROFILE_NAME=$NAME" >> $GITHUB_ENV
+          echo "Profil installé : $NAME ($UUID)"
+
+      - name: 🔑 Configurer la clé App Store Connect pour l'API
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys ~/.private_keys
+          echo -n "$APP_STORE_CONNECT_API_KEY" > ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8
+          cp ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8 ~/.private_keys/
+
+      - name: 🔢 Calculer le numéro de build (unique à chaque lancement)
+        run: |
+          PBX=mobile-app/ios/App/App.xcodeproj/project.pbxproj
+          PROJECT_BUILD=$(grep -m1 -oE 'CURRENT_PROJECT_VERSION = [0-9]+' $PBX | grep -oE '[0-9]+')
+          RUN_BUILD=$((100 + ${{ github.run_number }}))
+          BUILD_NUMBER=$(( PROJECT_BUILD > RUN_BUILD ? PROJECT_BUILD : RUN_BUILD ))
+          VERSION=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' $PBX | grep -oE '[0-9.]+$')
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
+          echo "### 📱 A FOLUKU TV iOS : version $VERSION (build $BUILD_NUMBER)" >> $GITHUB_STEP_SUMMARY
+
+      - name: 🔨 Compiler l'archive iOS (.xcarchive)
+        working-directory: mobile-app/ios/App
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild clean archive \
+            -scheme App \
+            -project App.xcodeproj \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath $RUNNER_TEMP/App.xcarchive \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: 📦 Exporter le fichier .ipa
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat <<EOF > $RUNNER_TEMP/ExportOptions.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>app-store</string>
+              <key>teamID</key>
+              <string>$APPLE_TEAM_ID</string>
+              <key>uploadSymbols</key>
+              <true/>
+              <key>signingStyle</key>
+              <string>manual</string>
+              <key>provisioningProfiles</key>
+              <dict>
+                  <key>$BUNDLE_ID</key>
+                  <string>$PROFILE_NAME</string>
+              </dict>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath $RUNNER_TEMP/App.xcarchive \
+            -exportOptionsPlist $RUNNER_TEMP/ExportOptions.plist \
+            -exportPath $RUNNER_TEMP/build_output
+
+      - name: 💾 Sauvegarder l'artefact .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: AFOLUKU-TV-iOS-Release
+          path: ${{ runner.temp }}/build_output/*.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: 🚀 Téléverser vers App Store Connect / TestFlight
+        if: ${{ github.event_name == 'push' || inputs.upload_to_app_store }}
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          IPA_PATH=$(find $RUNNER_TEMP/build_output -name "*.ipa" | head -n 1)
+          set +e
+          xcrun altool --upload-app -f "$IPA_PATH" -t ios \
+            --apiKey "$APP_STORE_CONNECT_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" 2>&1 | tee altool.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ] || grep -qiE "UPLOAD FAILED|Failed to upload|ERROR:" altool.log; then
+            echo "::error::Apple a refusé le build $BUILD_NUMBER (voir le détail ci-dessus)."
+            echo "❌ Envoi refusé par Apple — voir les logs" >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+          echo "✅ Build $BUILD_NUMBER accepté par App Store Connect (TestFlight)" >> $GITHUB_STEP_SUMMARY

@@ -58,7 +58,7 @@ export default async function ProDashboardPage({ params }) {
               <p style={{ color: 'var(--color-gray-400)', marginBottom: '20px' }}>
                 Passez au compte Pro pour débloquer l'accès aux articles Premium, au réseau d'affaires et aux réservations d'espaces.
               </p>
-              <form action={`/api/stripe/checkout`} method="POST">
+              <form action={`/api/stripe/checkout`} method="POST" className="hide-in-ios-app">
                 <input type="hidden" name="lang" value={lang} />
                 <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
                   S'abonner maintenant (19,99€/mois)

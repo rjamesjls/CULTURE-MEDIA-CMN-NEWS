@@ -1,0 +1,112 @@
+name: Build & Deploy Android (A FOLUKU TV)
+
+# Construit l'app Android sur GitHub (aucun outil à installer sur le Mac).
+# - Avec les secrets ANDROID_KEYSTORE_* : .aab signé (Google Play) + .apk signé.
+# - Sans ces secrets : .apk de test seulement (installation directe sur un téléphone).
+# Fichiers à récupérer : onglet Actions → le run → Artifacts.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - feat/mobile-app
+    paths:
+      - 'mobile-app/**'
+      - '.github/workflows/deploy-android.yml'
+    tags:
+      - 'mobile-v*'
+      - 'android-*'
+
+jobs:
+  build-android:
+    name: Build Android (.aab & .apk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: mobile-app
+
+    steps:
+      - name: 📥 Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: ☕ Configurer Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: ⚙️ Configurer Node.js (Capacitor 9 demande Node 24)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: mobile-app/package-lock.json
+
+      - name: 📦 Installer les dépendances NPM
+        run: npm ci || npm install
+
+      - name: 🔄 Synchroniser avec Capacitor Android
+        run: npx cap sync android
+
+      - name: 🔑 Préparer le Keystore de Signature Android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+            echo "KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> $GITHUB_ENV
+            echo "KEY_ALIAS=${KEY_ALIAS}" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> $GITHUB_ENV
+            echo "SIGNED=true" >> $GITHUB_ENV
+          else
+            echo "::warning::Secrets ANDROID_KEYSTORE_* absents : APK de test uniquement (pas de fichier Play Store)."
+            echo "SIGNED=false" >> $GITHUB_ENV
+          fi
+
+      - name: 🔨 Compiler l'application
+        working-directory: mobile-app/android
+        run: |
+          # Numéro de build unique et croissant (Google Play refuse un versionCode déjà utilisé)
+          VERSION_CODE=$((100 + ${{ github.run_number }}))
+          VERSION_NAME=$(grep -m1 -oE 'versionName "[^"]+"' app/build.gradle | cut -d'"' -f2)
+          echo "### 🤖 A FOLUKU TV Android : version $VERSION_NAME (versionCode $VERSION_CODE)" >> $GITHUB_STEP_SUMMARY
+          chmod +x gradlew
+          if [ "$SIGNED" = "true" ]; then
+            ./gradlew bundleRelease assembleRelease -PversionCode=$VERSION_CODE --no-daemon
+          else
+            ./gradlew assembleDebug -PversionCode=$VERSION_CODE --no-daemon
+          fi
+
+      - name: 💾 Sauvegarder l'Android App Bundle (.aab) pour Google Play Console
+        if: env.SIGNED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AFOLUKU-TV-Android-GooglePlay-AAB
+          path: mobile-app/android/app/build/outputs/bundle/release/*.aab
+          retention-days: 7
+
+      - name: 💾 Sauvegarder l'APK (installation directe sur téléphone)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AFOLUKU-TV-Android-APK
+          path: |
+            mobile-app/android/app/build/outputs/apk/release/*.apk
+            mobile-app/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: 🚀 Publier sur GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/') && env.SIGNED == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            mobile-app/android/app/build/outputs/bundle/release/*.aab
+            mobile-app/android/app/build/outputs/apk/release/*.apk

@@ -1,0 +1,31 @@
+{
+  "name": "afolukutv-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Application mobile iOS / Android d'A FOLUKU TV (coque Capacitor du site afolukutv.com)",
+  "scripts": {
+    "sync": "cap sync",
+    "assets": "capacitor-assets generate --iconBackgroundColor '#0b0b0f' --iconBackgroundColorDark '#0b0b0f' --splashBackgroundColor '#0b0b0f' --splashBackgroundColorDark '#0b0b0f'",
+    "ios": "cap open ios",
+    "android": "cap open android",
+    "run:android": "cap run android",
+    "run:ios": "cap run ios",
+    "dev:android": "CAP_SERVER_URL=http://10.0.2.2:3000 cap sync android && cap run android",
+    "dev:ios": "CAP_SERVER_URL=http://localhost:3000 cap sync ios && cap run ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capacitor/network": "^9.0.2",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.0.0"
+  }
+}
