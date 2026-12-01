@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useArticleHeader } from '@/context/ArticleHeaderContext';
 import SubscribeButton from './SubscribeButton';
+import HeaderActions from './HeaderActions';
 
 function formatPubDate(pubDateStr, lang = 'fr') {
   if (!pubDateStr) return '';
@@ -140,6 +141,9 @@ export default function HeaderClient({ lang = 'fr', menus = [], initialArticle =
 
             <SubscribeButton />
           </nav>
+
+          {/* Recherche + menu ⋮ (notifications, mode clair / sombre) */}
+          <HeaderActions lang={lang} />
         </div>
       </header>
 

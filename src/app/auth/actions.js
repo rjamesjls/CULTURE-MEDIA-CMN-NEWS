@@ -3,6 +3,15 @@
 import { createClient } from '@/utils/supabase/server';
 import { redirect } from 'next/navigation';
 
+// Page où revenir après connexion (chemin interne uniquement, ex. /fr/profile).
+function safeNext(formData) {
+  const next = formData.get('next');
+  if (typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')) {
+    return next;
+  }
+  return '/';
+}
+
 export async function login(formData) {
   const email = formData.get('email');
   const password = formData.get('password');
@@ -22,7 +31,7 @@ export async function login(formData) {
     return { error: 'Identifiants invalides' };
   }
 
-  redirect('/');
+  redirect(safeNext(formData));
 }
 
 export async function signup(formData) {
@@ -52,7 +61,7 @@ export async function signup(formData) {
     return { error: error.message };
   }
 
-  redirect('/');
+  redirect(safeNext(formData));
 }
 
 export async function logout() {

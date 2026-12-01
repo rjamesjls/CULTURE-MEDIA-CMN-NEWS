@@ -35,15 +35,11 @@ export default async function FaitsDivers({ params }) {
 
   return (
     <>
-      <div className="page-header" style={{ padding: '60px 0', background: 'var(--color-dark)', color: 'white', textAlign: 'center' }}>
-        <div className="container">
-          <h1 className="page-title" style={{ fontSize: '3rem', fontFamily: 'var(--font-heading)' }}>{dict.nav?.faits_divers || 'Faits divers'}</h1>
-          <p style={{ color: 'var(--color-gray-400)', marginTop: '15px' }}>{dict.faits_divers?.subtitle || 'Toutes les actualités et les événements récents.'}</p>
-        </div>
-      </div>
-
       <section className="section featured-section">
         <div className="container">
+          <h1 className="section-title" style={{ margin: '0 0 20px', fontFamily: 'var(--font-heading)' }}>
+            {dict.nav?.faits_divers || 'Faits divers'}
+          </h1>
           <div className="grid grid-4 featured-grid">
             {error && <p>{dict.home?.error_loading || 'Erreur lors du chargement des articles.'}</p>}
             {articles && articles.map(article => (

@@ -21,13 +21,25 @@ export async function generateViewport() {
   return ua.includes(NATIVE_APP_UA) ? { ...base, viewportFit: 'cover' } : base;
 }
 
-// Pose html.native-app (+ native-ios / native-android) avant le premier affichage.
-// Sans effet dans un navigateur classique.
+// Avant le premier affichage :
+//  - thème clair / sombre choisi dans le menu ⋮ (pages publiques uniquement) ;
+//  - dans l'app : html.native-app (+ native-ios / native-android) et animation
+//    d'ouverture du logo, une fois par lancement.
 const NATIVE_APP_BOOT_SCRIPT = `(function(){try{
+var d=document.documentElement,p=location.pathname;
+var pub=/^\\/(fr|bsh)(\\/|$)/.test(p)||p==='/privacy'||p==='/terms'||p.indexOf('/auth')===0;
+var t=null;try{t=localStorage.getItem('afoluku-theme')}catch(e){}
+if(pub&&(t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)))d.classList.add('theme-dark');
 var ua=navigator.userAgent||'';
 if(ua.indexOf('${NATIVE_APP_UA}')===-1)return;
-document.documentElement.classList.add('native-app',/android/i.test(ua)?'native-android':'native-ios');
+d.classList.add('native-app',/android/i.test(ua)?'native-android':'native-ios');
+var s=null;try{s=sessionStorage.getItem('afoluku-intro')}catch(e){}
+if(!s){try{sessionStorage.setItem('afoluku-intro','1')}catch(e){}
+d.classList.add('app-intro-active');
+setTimeout(function(){d.classList.remove('app-intro-active')},2100);}
+try{var C=window.Capacitor;C&&C.Plugins&&C.Plugins.SplashScreen&&C.Plugins.SplashScreen.hide({fadeOutDuration:150})}catch(e){}
 }catch(e){}})();`;
+
 
 export const metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || 'https://www.afolukutv.com'),

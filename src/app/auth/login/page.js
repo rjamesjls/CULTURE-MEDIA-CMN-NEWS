@@ -14,6 +14,8 @@ export default function LoginPage() {
     setErrorMsg('');
 
     const formData = new FormData(e.target);
+    const next = new URLSearchParams(window.location.search).get('next');
+    if (next) formData.set('next', next);
     const result = await login(formData);
 
     if (result?.error) {

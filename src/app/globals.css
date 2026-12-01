@@ -3060,3 +3060,390 @@ html.native-ios .hide-in-ios-app {
   border-radius: 12px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
 }
+
+/* ==========================================================================
+   En-tête : recherche + menu ⋮ (HeaderActions)
+   ========================================================================== */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.header-action-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #0f172a;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.header-action-btn:hover { background: #f1f5f9; }
+.header-action-btn:active { transform: scale(0.92); background: #e2e8f0; }
+
+.header-action-dot {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-accent-red);
+  border: 2px solid #ffffff;
+}
+
+/* Sur ordinateur, la barre de recherche existe déjà dans le menu */
+@media (min-width: 769px) {
+  .header-action-search { display: none; }
+}
+
+@media (max-width: 768px) {
+  /* Accueil : logo centré, loupe à gauche, ⋮ à droite */
+  .header-home-mode .header-actions {
+    position: absolute;
+    inset: 0;
+    justify-content: space-between;
+    padding: 0 4px;
+    pointer-events: none;
+  }
+  .header-home-mode .header-action-btn { pointer-events: auto; }
+
+  /* Article : icônes compactes après la date / catégorie */
+  .header-article-mode .header-actions { gap: 0; margin-right: -4px; }
+  .header-article-mode .header-action-btn { width: 34px; height: 34px; }
+  .header-article-mode .header-action-dot { top: 5px; right: 6px; }
+}
+
+html.header-sheet-open,
+html.header-sheet-open body { overflow: hidden; }
+
+.header-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 100002;
+}
+
+.header-sheet-backdrop,
+.header-search-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  animation: headerFade 0.18s ease both;
+}
+
+.header-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #0f172a;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Recherche */
+.header-search-sheet { display: flex; flex-direction: column; }
+.header-search-form {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  padding: calc(14px + var(--app-safe-top, 0px)) 14px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  animation: headerSlideDown 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.header-search-icon { position: absolute; left: 28px; bottom: 26px; color: #64748b; pointer-events: none; }
+.header-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 16px 0 44px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  font-size: 16px; /* évite le zoom automatique sur iPhone */
+  color: #0f172a;
+  outline: none;
+}
+.header-search-input:focus { border-color: var(--color-primary); background: #ffffff; }
+.header-search-backdrop { position: relative; flex: 1; }
+
+/* Menu ⋮ */
+.header-menu-panel {
+  position: absolute;
+  top: calc(var(--app-safe-top, 0px) + 12px);
+  right: 10px;
+  width: min(340px, calc(100vw - 20px));
+  max-height: calc(100vh - var(--app-safe-top, 0px) - 40px);
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 18px;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.25);
+  padding: 10px 10px 14px;
+  transform-origin: top right;
+  animation: headerPop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.header-menu-panel.is-notifications { width: min(400px, calc(100vw - 20px)); }
+
+.header-menu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 8px 8px;
+}
+.header-menu-title {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 17px;
+  color: #0f172a;
+}
+.header-menu-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  font-size: 15px;
+  color: #0f172a;
+  cursor: pointer;
+  padding: 6px 4px;
+  margin-left: -8px;
+}
+
+.header-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 12px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.header-menu-row:hover, .header-menu-row:active { background: #f1f5f9; }
+.header-menu-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #fff7cc;
+  color: #0f172a;
+}
+.header-menu-row-label { flex: 1; }
+.header-menu-badge {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--color-accent-red);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-menu-section { padding: 10px 10px 0; }
+.header-menu-section-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 10px;
+}
+
+.header-theme-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: #f1f5f9;
+  border-radius: 14px;
+}
+.header-theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  border-radius: 11px;
+  padding: 10px 4px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.header-theme-option.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+.header-theme-option.active svg { color: #d4a800; }
+
+/* Notifications */
+.header-notif-list { padding: 4px 4px 0; }
+.header-notif-list .header-menu-section-label { padding: 0 6px; }
+.header-notif-empty { padding: 24px 6px; text-align: center; color: #64748b; font-size: 14px; }
+.header-notif-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: #0f172a;
+}
+.header-notif-item:hover, .header-notif-item:active { background: #f8fafc; }
+.header-notif-item.unread { background: #fffbea; }
+.header-notif-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #f1f5f9;
+}
+.header-notif-thumb-empty { display: inline-flex; align-items: center; justify-content: center; color: #94a3b8; }
+.header-notif-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.header-notif-meta { display: flex; gap: 8px; font-size: 11.5px; color: #64748b; font-weight: 600; }
+.header-notif-cat { color: var(--color-accent-red); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 800; }
+.header-notif-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.header-notif-unread {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-accent-red);
+  flex-shrink: 0;
+}
+
+@keyframes headerFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes headerSlideDown { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+@keyframes headerPop {
+  from { opacity: 0; transform: scale(0.92) translateY(-6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ==========================================================================
+   Mode sombre (menu ⋮ → Apparence). Inversion des couleurs de la page,
+   les photos / vidéos / embeds sont ré-inversés pour garder leurs couleurs.
+   ========================================================================== */
+html.theme-dark {
+  filter: invert(0.92) hue-rotate(180deg);
+  background: #ffffff;
+  color-scheme: light;
+}
+
+html.theme-dark img,
+html.theme-dark video,
+html.theme-dark iframe,
+html.theme-dark canvas,
+html.theme-dark picture,
+html.theme-dark embed,
+html.theme-dark object,
+html.theme-dark [style*="background-image"],
+html.theme-dark [style*="url("],
+html.theme-dark .no-dark-invert {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* Le logo noir de l'en-tête doit passer en blanc : on le laisse inversé */
+html.theme-dark img.header-logo-compact { filter: none; }
+
+/* Pas de double inversion pour une image placée dans un bloc déjà ré-inversé */
+html.theme-dark [style*="background-image"] img,
+html.theme-dark [style*="url("] img,
+html.theme-dark picture img,
+html.theme-dark .no-dark-invert img {
+  filter: none;
+}
+
+/* Les ombres deviendraient des halos clairs */
+html.theme-dark .header,
+html.theme-dark .mobile-bottom-nav,
+html.theme-dark .card,
+html.theme-dark .article-card {
+  box-shadow: none;
+}
+
+/* ==========================================================================
+   App mobile : animation d'ouverture (logo), affichée une fois par lancement
+   ========================================================================== */
+html.app-intro-active::before,
+html.app-intro-active::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+html.app-intro-active::before {
+  z-index: 2147483646;
+  background: radial-gradient(circle at 50% 46%, #1b1b22 0%, #0b0b0f 62%);
+  animation: appIntroBackdrop 1.9s ease forwards;
+}
+
+html.app-intro-active::after {
+  z-index: 2147483647;
+  background: url('/afoluku-tv-logo.png') center 46% / min(62vw, 280px) auto no-repeat;
+  animation: appIntroLogo 1.9s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+html.theme-dark.app-intro-active::before,
+html.theme-dark.app-intro-active::after {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+@keyframes appIntroBackdrop {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+@keyframes appIntroLogo {
+  0% { opacity: 0; transform: scale(0.82); }
+  32% { opacity: 1; transform: scale(1); }
+  58% { opacity: 1; transform: scale(1.02); }
+  78% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 0; transform: scale(1.35); visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.app-intro-active::before,
+  html.app-intro-active::after { animation-duration: 0.6s; }
+}

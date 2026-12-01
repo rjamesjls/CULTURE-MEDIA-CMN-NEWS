@@ -70,7 +70,7 @@ export default async function Home({ params }) {
             <span>À la une</span>
           </Link>
           <Link href={`/${lang}/faits-divers`} className="mobile-pill">
-            <span>🚨 Faits divers</span>
+            <span>Faits divers</span>
           </Link>
           {(categoriesList || [])
             .filter((cat) => cat.slug !== 'faits-divers' && cat.name?.toLowerCase() !== 'faits divers')
@@ -156,7 +156,7 @@ export default async function Home({ params }) {
                 <span style={{ fontSize: '18px' }}>🔥</span>
                 <h2 className="section-title" style={{ margin: 0 }}>{dict.home.featured}</h2>
               </div>
-              <Link href={`/${lang}/faits-divers`} className="section-link">{dict.home.view_all} <i className="fas fa-arrow-right"></i></Link>
+              <Link href={`/${lang}/all-articles`} className="section-link">{dict.home.view_all} <i className="fas fa-arrow-right"></i></Link>
             </div>
 
             <div className="featured-grid">

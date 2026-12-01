@@ -16,7 +16,9 @@ export default function NewsletterPopup() {
 
     if (!hasSeenPopup && !hasSubscribed) {
       // Show popup after a short delay (e.g., 5 seconds)
-      const timer = setTimeout(() => {
+      // Pas d'ouverture automatique dans l'app mobile (Capacitor) : on garde une ouverture d'app propre.
+      const inApp = document.documentElement.classList.contains('native-app');
+      const timer = inApp ? null : setTimeout(() => {
         setIsOpen(true);
       }, 5000);
       

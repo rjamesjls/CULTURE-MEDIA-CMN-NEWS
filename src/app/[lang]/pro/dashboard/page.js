@@ -15,7 +15,7 @@ export default async function ProDashboardPage({ params }) {
   const profile = await getUserProfile();
 
   if (!profile) {
-    redirect(`/${lang}/auth/login?redirect=pro/dashboard`);
+    redirect(`/auth/login?next=/${lang}/pro/dashboard`);
   }
 
   // Define Pro features status

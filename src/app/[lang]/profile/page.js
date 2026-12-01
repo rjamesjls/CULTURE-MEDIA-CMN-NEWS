@@ -17,7 +17,7 @@ export default async function ProfilePage(props) {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect(`/${lang}/auth/login?next=/${lang}/profile`);
+    redirect(`/auth/login?next=/${lang}/profile`);
   }
 
   // 1. Récupération du rôle utilisateur

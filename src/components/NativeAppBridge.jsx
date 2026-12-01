@@ -43,9 +43,12 @@ export default function NativeAppBridge() {
     const listeners = [];
     const track = (p) => p && p.then && p.then((h) => listeners.push(h)).catch(() => {});
 
-    // 1. Écran de démarrage + barres système (texte sombre sur fond blanc).
+    // 1. Écran de démarrage + barres système (texte sombre en mode clair, clair en mode sombre).
     SplashScreen?.hide?.().catch(() => {});
-    SystemBars?.setStyle?.({ style: 'LIGHT' }).catch(() => {});
+    const setBars = (dark) => SystemBars?.setStyle?.({ style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});
+    setBars(document.documentElement.classList.contains('theme-dark'));
+    const onTheme = (e) => setBars(Boolean(e.detail?.dark));
+    window.addEventListener('afoluku-theme', onTheme);
 
     // 2. Bouton retour Android.
     track(App?.addListener?.('backButton', ({ canGoBack }) => {
@@ -135,6 +138,7 @@ export default function NativeAppBridge() {
 
     return () => {
       document.removeEventListener('click', onClick, true);
+      window.removeEventListener('afoluku-theme', onTheme);
       window.open = originalOpen;
       listeners.forEach((h) => h?.remove?.());
     };
