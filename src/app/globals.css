@@ -3430,6 +3430,20 @@ html.theme-dark.app-intro-active::after {
   filter: invert(1) hue-rotate(180deg);
 }
 
+/* PWA installée sur l'écran d'accueil : écran de lancement jaune AFOLUKU TV */
+html.pwa-standalone.app-intro-active::before {
+  background: #fcdb0f;
+}
+
+html.pwa-standalone.app-intro-active::after {
+  background: url('/icons/splash-logo.png') center 46% / min(78vw, 340px) auto no-repeat;
+}
+
+html.pwa-standalone.theme-dark.app-intro-active::before,
+html.pwa-standalone.theme-dark.app-intro-active::after {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 @keyframes appIntroBackdrop {
   0%, 70% { opacity: 1; }
   100% { opacity: 0; visibility: hidden; }

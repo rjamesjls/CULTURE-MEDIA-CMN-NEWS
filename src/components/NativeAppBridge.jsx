@@ -37,7 +37,27 @@ export default function NativeAppBridge() {
 
   useEffect(() => {
     const cap = getCapacitor();
-    if (!cap) return undefined;
+    if (!cap) {
+      // Hors Capacitor : enregistrer le Service Worker PWA pour l'installation sur écran d'accueil
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      }
+
+      // En mode PWA installée (écran d'accueil) : suivre l'état réseau
+      const isStandalone =
+        window.navigator.standalone === true ||
+        window.matchMedia?.('(display-mode: standalone)')?.matches;
+      if (!isStandalone) return undefined;
+
+      const syncOnline = () => setOffline(!navigator.onLine);
+      syncOnline();
+      window.addEventListener('online', syncOnline);
+      window.addEventListener('offline', syncOnline);
+      return () => {
+        window.removeEventListener('online', syncOnline);
+        window.removeEventListener('offline', syncOnline);
+      };
+    }
 
     const { App, Browser, Share, Network, SplashScreen, SystemBars } = cap.Plugins || {};
     const listeners = [];

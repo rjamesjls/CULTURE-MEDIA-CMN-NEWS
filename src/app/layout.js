@@ -14,16 +14,23 @@ import NativeAppBridge from '@/components/NativeAppBridge';
 // App mobile (Capacitor, dossier mobile-app/) : l'app ajoute "AfolukuTVApp/" à son user-agent.
 const NATIVE_APP_UA = 'AfolukuTVApp/';
 
-// Dans l'app uniquement : viewport-fit=cover pour gérer l'encoche et la barre de gestes.
-export async function generateViewport() {
-  const ua = (await headers()).get('user-agent') || '';
-  const base = { width: 'device-width', initialScale: 1 };
-  return ua.includes(NATIVE_APP_UA) ? { ...base, viewportFit: 'cover' } : base;
+// viewport-fit=cover pour gérer l'encoche et la barre de gestes (app Capacitor et PWA sur écran d'accueil).
+export function generateViewport() {
+  return {
+    width: 'device-width',
+    initialScale: 1,
+    viewportFit: 'cover',
+    themeColor: [
+      { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+      { media: '(prefers-color-scheme: dark)', color: '#0b0f17' },
+    ],
+  };
 }
 
 // Avant le premier affichage :
 //  - thème clair / sombre choisi dans le menu ⋮ (pages publiques uniquement) ;
-//  - dans l'app : html.native-app (+ native-ios / native-android) et animation
+//  - dans l'app Capacitor OU installée sur l'écran d'accueil (PWA standalone) :
+//    html.native-app (+ native-ios / native-android / pwa-standalone) et animation
 //    d'ouverture du logo, une fois par lancement.
 const NATIVE_APP_BOOT_SCRIPT = `(function(){try{
 var d=document.documentElement,p=location.pathname;
@@ -31,8 +38,12 @@ var pub=/^\\/(fr|bsh)(\\/|$)/.test(p)||p==='/privacy'||p==='/terms'||p.indexOf('
 var t=null;try{t=localStorage.getItem('afoluku-theme')}catch(e){}
 if(pub&&(t==='dark'||(t==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)))d.classList.add('theme-dark');
 var ua=navigator.userAgent||'';
-if(ua.indexOf('${NATIVE_APP_UA}')===-1)return;
-d.classList.add('native-app',/android/i.test(ua)?'native-android':'native-ios');
+var isCap=ua.indexOf('${NATIVE_APP_UA}')!==-1;
+var isPwa=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+if(!isCap&&!isPwa)return;
+d.classList.add('native-app');
+if(isCap){d.classList.add(/android/i.test(ua)?'native-android':'native-ios');}
+else{d.classList.add('pwa-standalone');}
 var s=null;try{s=sessionStorage.getItem('afoluku-intro')}catch(e){}
 if(!s){try{sessionStorage.setItem('afoluku-intro','1')}catch(e){}
 d.classList.add('app-intro-active');
@@ -43,9 +54,27 @@ try{var C=window.Capacitor;C&&C.Plugins&&C.Plugins.SplashScreen&&C.Plugins.Splas
 
 export const metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || 'https://www.afolukutv.com'),
+  applicationName: 'A FOLUKU TV',
   title: 'A FOLUKU TV',
   description: 'Le premier site dédié à l\'information et à la culture',
   keywords: ['Actualité', 'Culture', 'Information', 'Média', 'News', 'Web', 'Guyane'],
+  appleWebApp: {
+    capable: true,
+    title: 'A FOLUKU TV',
+    statusBarStyle: 'default',
+  },
+  icons: {
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [
+      { url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
+  },
+  formatDetection: {
+    telephone: false,
+  },
   openGraph: {
     title: 'A FOLUKU TV',
     description: 'Le premier site dédié à l\'information et à la culture',
