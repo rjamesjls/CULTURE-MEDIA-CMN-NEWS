@@ -12,8 +12,8 @@ But : aller à l'essentiel, en gros et lisible, et envoyer le lecteur lire **l'a
   - **Bushinengue tongo** : fond **blanc pur #FFFFFF** avec les mêmes rayures, très légères (#F5F6FE).
 
 ## Structure, de haut en bas
-1. **Photo en grand** (700 px de haut, 640 px quand le texte fait 4 lignes), assombrie en haut et fondue vers le fond en bas.
-2. **En-tête sur la photo** : logo AFOLUKU TV (version fond sombre) à gauche ; à droite la **rubrique** dans une pastille jaune et la **date** dessous.
+1. **En-tête identique aux vidéos** (124 px, sur les deux versions) : bande bleue News à rayures, logo AFOLUKU TV (fond sombre) à gauche, **point rouge + date en majuscules** à droite, filet blanc dessous.
+2. **Photo** sous l'en-tête (jusqu'à 700 px, 640 px quand le texte fait 4 lignes), fondue vers le fond en bas, avec la **rubrique** dans une pastille jaune en haut à droite.
 3. **Bandeau** sur une seule ligne : à gauche dégradé bleu #0D069B → rouge #E30613, icône « direct », texte **BREAKING NEWS** (FR) / **SAN PASA NYUNSU** (BSH) en Montserrat Black italique ; à droite le **lieu** sur fond jaune #FCC817, épingle et texte bleu #0D069B.
 4. **Titre** : Montserrat Black (900), en majuscules, **3 lignes maximum**, blanc (FR) / bleu #0D069B (BSH). 1 à 3 mots-clés en gras (`<strong>`) s'affichent en **jaune** (FR) / **rouge** (BSH). La taille s'ajuste toute seule à la longueur du titre (curseur pour forcer).
 5. **Corps (l'essentiel)** : Poppins Medium 34 px, **3 lignes, 4 au maximum** (au-delà, le texte est coupé). Mots-clés en gras (`<strong>`) en **jaune** (FR) / **bleu** (BSH).
