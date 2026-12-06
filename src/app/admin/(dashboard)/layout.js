@@ -130,6 +130,9 @@ export default async function AdminLayout({ children }) {
           <Link href="/admin/instagram" className="admin-nav-link" style={{ background: 'linear-gradient(45deg, #1e3a8a 0%, #3b82f6 50%, #8b5cf6 100%)', color: 'white', fontWeight: 'bold', marginTop: '5px' }}>
             <i className="fas fa-share-nodes"></i> Social Post (Articles)
           </Link>
+          <Link href="/admin/montages" className="admin-nav-link" style={{ background: '#FCC817', color: '#030304', fontWeight: 'bold', marginTop: '5px' }}>
+            <i className="fas fa-film"></i> Montages vidéo
+          </Link>
           <Link href="/admin/reels-studio" className="admin-nav-link" style={{ background: 'linear-gradient(45deg, #f09433 0%, #dc2743 50%, #bc1888 100%)', color: 'white', fontWeight: 'bold', marginTop: '5px' }}>
             <i className="fas fa-film"></i> Reels Studio
           </Link>
