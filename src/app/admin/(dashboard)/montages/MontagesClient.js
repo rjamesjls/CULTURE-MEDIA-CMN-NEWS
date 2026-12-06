@@ -53,7 +53,7 @@ export default function MontagesClient({ montages }) {
   const fmts = FORMATS.filter((f) => man.videos?.[f.id]);
   const hasVideo = fmts.length > 0;
   const isPost = !hasVideo && man.carrousel?.length === 1;
-  const kind = hasVideo ? kindState : 'carrousel';
+  const kind = hasVideo || kindState === 'stories' ? kindState : 'carrousel';
   const curFormat = man.videos?.[format] ? format : fmts[0]?.id;
   const seg = man.segments?.find((s) => s.index === segIdx) || man.segments?.[0];
   const file = kind === 'segment' ? seg?.fichiers?.[curFormat] : man.videos?.[curFormat]?.fichier;
@@ -61,7 +61,7 @@ export default function MontagesClient({ montages }) {
   const pubs = m.publications || {};
 
   const publish = (target) => {
-    const what = kind === 'carrousel' ? `le carrousel (${man.carrousel.length} images)` : kind === 'segment' ? `le segment ${seg.index} (${seg.rubrique}) en ${curFormat}` : `la vidéo complète en ${curFormat}`;
+    const what = kind === 'stories' ? `les ${man.stories.length} stories` : kind === 'carrousel' ? `le carrousel (${man.carrousel.length} images)` : kind === 'segment' ? `le segment ${seg.index} (${seg.rubrique}) en ${curFormat}` : `la vidéo complète en ${curFormat}`;
     const name = TARGETS.find((t) => t.id === target).label;
     if (!window.confirm(`Publier ${what} sur ${name} ?`)) return;
     setBusy(target); setMsg(null);
@@ -122,6 +122,7 @@ export default function MontagesClient({ montages }) {
             {hasVideo && <button type="button" style={tab(kind === 'video')} onClick={() => setKind('video')}>Vidéo complète</button>}
             {hasVideo && man.segments?.length > 0 && <button type="button" style={tab(kind === 'segment')} onClick={() => setKind('segment')}>Segments ({man.segments.length})</button>}
             <button type="button" style={tab(kind === 'carrousel')} onClick={() => setKind('carrousel')}>{isPost ? 'Post (1 image)' : `Carrousel (${man.carrousel?.length || 0} images)`}</button>
+            {man.stories?.length > 0 && <button type="button" style={tab(kind === 'stories')} onClick={() => setKind('stories')}>Stories ({man.stories.length})</button>}
           </div>
 
           {kind !== 'carrousel' && (
@@ -148,7 +149,22 @@ export default function MontagesClient({ montages }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(260px, 1fr)', gap: 20 }} className="montages-grid">
             {/* Aperçu + téléchargements */}
             <div>
-              {kind === 'carrousel' ? (
+              {kind === 'stories' ? (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
+                    {man.stories.map((f, i) => (
+                      <a key={f} href={dl(base + f, f)} title="Télécharger cette story" style={{ position: 'relative', display: 'block' }}>
+                        <img src={base + f} alt={`Story ${i + 1}`} style={{ width: '100%', aspectRatio: '9 / 16', objectFit: 'cover', borderRadius: 10, border: '1px solid #e5e7eb' }} />
+                        <span style={{ position: 'absolute', top: 6, left: 6, background: C.yel, color: C.blk, fontWeight: 800, fontSize: 12, padding: '2px 7px', borderRadius: 6 }}>{i + 1}</span>
+                      </a>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: 12 }}>
+                    <Btn onClick={() => downloadAll(man.stories)} bg={C.yel} color={C.blk}><i className="fas fa-download" /> Télécharger les {man.stories.length} stories</Btn>
+                  </div>
+                  <p style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>La dernière story garde une zone libre pour ajouter un sticker sondage ou question dans Instagram.</p>
+                </>
+              ) : kind === 'carrousel' ? (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 8 }}>
                     {man.carrousel.map((f, i) => (
@@ -185,7 +201,7 @@ export default function MontagesClient({ montages }) {
                 <Btn small bg="#f3f4f6" color="#111" onClick={() => navigator.clipboard?.writeText(caption)}><i className="fas fa-copy" /> Copier</Btn>
               </div>
               <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>
-                Publier {kind === 'carrousel' ? (isPost ? 'le post' : 'le carrousel') : kind === 'segment' ? `le segment ${seg?.index}` : 'la vidéo'}{kind !== 'carrousel' ? ` (${curFormat.replace('x', ':')})` : ''}
+                Publier {kind === 'stories' ? 'les stories' : kind === 'carrousel' ? (isPost ? 'le post' : 'le carrousel') : kind === 'segment' ? `le segment ${seg?.index}` : 'la vidéo'}{kind !== 'carrousel' ? ` (${curFormat.replace('x', ':')})` : ''}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {TARGETS.map((t) => (

@@ -19,6 +19,7 @@ async function requireActive() {
 function pickMedia(montage, { kind, format, segmentIndex }) {
   const m = montage.manifest; const base = montage.base_url;
   if (kind === 'carrousel') return { images: m.carrousel.map((f) => base + f) };
+  if (kind === 'stories') return { stories: (m.stories || []).map((f) => base + f) };
   if (kind === 'segment') {
     const seg = m.segments.find((s) => s.index === Number(segmentIndex));
     if (!seg) throw new Error('Segment introuvable.');
@@ -49,6 +50,15 @@ async function toInstagram(media, caption) {
   const ig = process.env.INSTAGRAM_ACCOUNT_ID || process.env.META_IG_USER_ID;
   if (!token || !ig) throw new Error('META_ACCESS_TOKEN et INSTAGRAM_ACCOUNT_ID doivent être définis dans Vercel.');
   let creation;
+  if (media.stories) {
+    const ids = [];
+    for (const url of media.stories) {
+      const c = (await graph(`${ig}/media`, { media_type: 'STORIES', image_url: url, access_token: token })).id;
+      await waitIgContainer(c, token);
+      ids.push((await graph(`${ig}/media_publish`, { creation_id: c, access_token: token })).id);
+    }
+    return { id: ids.join(','), note: 'Stories publiées. Ajoute le sticker sondage / question depuis l\'appli si besoin.' };
+  }
   if (media.images && media.images.length === 1) {
     creation = (await graph(`${ig}/media`, { image_url: media.images[0], caption, access_token: token })).id;
   } else if (media.images) {
@@ -67,6 +77,7 @@ async function toInstagram(media, caption) {
 }
 
 async function toFacebook(media, caption) {
+  if (media.stories) throw new Error('Les stories Facebook se publient depuis l\'appli Meta Business Suite : télécharge-les puis publie-les.');
   const token = process.env.META_ACCESS_TOKEN; const page = process.env.FACEBOOK_PAGE_ID;
   if (!token || !page) throw new Error('META_ACCESS_TOKEN et FACEBOOK_PAGE_ID doivent être définis dans Vercel.');
   if (media.images) {
@@ -80,7 +91,7 @@ async function toFacebook(media, caption) {
 }
 
 async function toTikTok(media, caption) {
-  if (media.images) throw new Error('Les images ne se publient pas sur TikTok depuis ici : choisis une vidéo ou un segment.');
+  if (media.images || media.stories) throw new Error('Les images ne se publient pas sur TikTok depuis ici : choisis une vidéo ou un segment.');
   const cookieStore = await cookies();
   const token = process.env.TIKTOK_ACCESS_TOKEN || cookieStore.get('tiktok_access_token')?.value;
   if (!token) throw new Error("TikTok n'est pas connecté : ouvre /api/auth/tiktok pour autoriser le compte.");
@@ -117,6 +128,7 @@ function articleHtml(montage, media, caption) {
 }
 
 async function toSite(supabase, montage, media, caption, profile) {
+  if (media.stories) throw new Error('Les stories ne se publient pas sur le site : choisis la vidéo, un segment ou le carrousel.');
   const slug = `${montage.nom}`.slice(0, 180);
   const row = {
     slug, title: montage.titre, description: caption.split('\n').filter(Boolean).slice(0, 2).join(' — ').replace(/^📰\s*/, '').slice(0, 300),
