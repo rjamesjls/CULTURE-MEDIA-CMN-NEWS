@@ -49,7 +49,9 @@ async function toInstagram(media, caption) {
   const ig = process.env.INSTAGRAM_ACCOUNT_ID || process.env.META_IG_USER_ID;
   if (!token || !ig) throw new Error('META_ACCESS_TOKEN et INSTAGRAM_ACCOUNT_ID doivent être définis dans Vercel.');
   let creation;
-  if (media.images) {
+  if (media.images && media.images.length === 1) {
+    creation = (await graph(`${ig}/media`, { image_url: media.images[0], caption, access_token: token })).id;
+  } else if (media.images) {
     const children = [];
     for (const url of media.images.slice(0, 10)) {
       const c = await graph(`${ig}/media`, { image_url: url, is_carousel_item: true, access_token: token });
@@ -78,7 +80,7 @@ async function toFacebook(media, caption) {
 }
 
 async function toTikTok(media, caption) {
-  if (media.images) throw new Error('Le carrousel ne se publie pas sur TikTok : choisis une vidéo ou un segment.');
+  if (media.images) throw new Error('Les images ne se publient pas sur TikTok depuis ici : choisis une vidéo ou un segment.');
   const cookieStore = await cookies();
   const token = process.env.TIKTOK_ACCESS_TOKEN || cookieStore.get('tiktok_access_token')?.value;
   if (!token) throw new Error("TikTok n'est pas connecté : ouvre /api/auth/tiktok pour autoriser le compte.");
@@ -101,11 +103,16 @@ async function toTikTok(media, caption) {
 function articleHtml(montage, media, caption) {
   const m = montage.manifest; const base = montage.base_url;
   const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const video = media.video || base + m.videos['16x9']?.fichier || base + m.videos['4x5'].fichier;
-  const items = m.segments.map((s) => `<li><strong>${esc(s.rubrique)}</strong> — ${esc(s.titre_phrase || s.titre)}</li>`).join('');
+  const vf = m.videos?.['16x9']?.fichier || m.videos?.['4x5']?.fichier;
+  const video = media.video || (vf ? base + vf : null);
+  const imgs = (media.images || m.carrousel.map((f) => base + f));
+  const head = video
+    ? `<figure class="afoluku-montage"><video controls playsinline preload="metadata" poster="${montage.poster_url || ''}" src="${video}" style="width:100%;border-radius:12px;background:#000"></video></figure>`
+    : imgs.map((u) => `<figure><img src="${u}" alt="" style="width:100%;border-radius:12px" /></figure>`).join('');
+  const items = (m.segments || []).map((s) => `<li><strong>${esc(s.rubrique)}</strong> — ${esc(s.titre_phrase || s.titre)}</li>`).join('');
   const src = (m.sources || []).map((s) => `<li>${esc(s.nom)}${s.site ? ` (${esc(s.site)})` : ''}</li>`).join('');
-  return `<figure class="afoluku-montage"><video controls playsinline preload="metadata" poster="${montage.poster_url || ''}" src="${video}" style="width:100%;border-radius:12px;background:#000"></video></figure>`
-    + `<p>${esc(caption.split('\n')[0].replace(/^📰\s*/, ''))}</p><h2>Au sommaire</h2><ol>${items}</ol>`
+  return head
+    + `<p>${esc(caption.split('\n')[0].replace(/^📰\s*/, ''))}</p>` + (items ? `<h2>Au sommaire</h2><ol>${items}</ol>` : '')
     + (src ? `<h3>Sources</h3><ul>${src}</ul>` : '');
 }
 
