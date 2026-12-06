@@ -6,8 +6,9 @@ export const revalidate = 0;
 
 export default async function ArbitrePage(props) {
   const params = await props.params;
-  const supabase = await createClient();
   const { token } = params;
+  // Le jeton voyage dans l'en-tête x-referee-token : les règles RLS limitent l'arbitre à son match
+  const supabase = await createClient({ global: { headers: { 'x-referee-token': token } } });
 
   // Validate token
   const { data: tokenData, error: tokenError } = await supabase
