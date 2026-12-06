@@ -54,7 +54,7 @@ export default function MontagesClient({ montages }) {
   const curFormat = man.videos?.[format] ? format : fmts[0]?.id;
   const seg = man.segments?.find((s) => s.index === segIdx) || man.segments?.[0];
   const file = kind === 'segment' ? seg?.fichiers?.[curFormat] : man.videos?.[curFormat]?.fichier;
-  const caption = captions[m.id] ?? (kind === 'segment' && seg ? `${seg.rubrique} — ${seg.titre.charAt(0) + seg.titre.slice(1).toLowerCase()}\n\n${(m.legende || '').split('\n').slice(-3).join('\n')}` : m.legende || m.titre);
+  const caption = captions[m.id] ?? (kind === 'segment' && seg ? `${seg.rubrique} — ${seg.titre_phrase || seg.titre}\n\n${(m.legende || '').split('\n').slice(-3).join('\n')}` : m.legende || m.titre);
   const pubs = m.publications || {};
 
   const publish = (target) => {

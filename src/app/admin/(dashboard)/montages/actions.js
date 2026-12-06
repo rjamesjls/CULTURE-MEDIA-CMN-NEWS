@@ -22,7 +22,7 @@ function pickMedia(montage, { kind, format, segmentIndex }) {
   if (kind === 'segment') {
     const seg = m.segments.find((s) => s.index === Number(segmentIndex));
     if (!seg) throw new Error('Segment introuvable.');
-    return { video: base + seg.fichiers[format], title: `${seg.rubrique} — ${seg.titre}` };
+    return { video: base + seg.fichiers[format], title: `${seg.rubrique} — ${seg.titre_phrase || seg.titre}` };
   }
   return { video: base + m.videos[format].fichier, title: montage.titre };
 }
@@ -102,7 +102,7 @@ function articleHtml(montage, media, caption) {
   const m = montage.manifest; const base = montage.base_url;
   const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const video = media.video || base + m.videos['16x9']?.fichier || base + m.videos['4x5'].fichier;
-  const items = m.segments.map((s) => `<li><strong>${esc(s.rubrique)}</strong> — ${esc(s.titre.charAt(0) + s.titre.slice(1).toLowerCase())}</li>`).join('');
+  const items = m.segments.map((s) => `<li><strong>${esc(s.rubrique)}</strong> — ${esc(s.titre_phrase || s.titre)}</li>`).join('');
   const src = (m.sources || []).map((s) => `<li>${esc(s.nom)}${s.site ? ` (${esc(s.site)})` : ''}</li>`).join('');
   return `<figure class="afoluku-montage"><video controls playsinline preload="metadata" poster="${montage.poster_url || ''}" src="${video}" style="width:100%;border-radius:12px;background:#000"></video></figure>`
     + `<p>${esc(caption.split('\n')[0].replace(/^📰\s*/, ''))}</p><h2>Au sommaire</h2><ol>${items}</ol>`
