@@ -36,6 +36,7 @@ export default function MontagesClient({ montages }) {
   const [kindState, setKind] = useState('video'); // video | segment | carrousel
   const [segIdx, setSegIdx] = useState(1);
   const [captions, setCaptions] = useState({});
+  const [capLang, setCapLang] = useState('fr'); // langue de la légende : fr | bsh
   const [msg, setMsg] = useState(null);
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState(null);
@@ -57,7 +58,11 @@ export default function MontagesClient({ montages }) {
   const curFormat = man.videos?.[format] ? format : fmts[0]?.id;
   const seg = man.segments?.find((s) => s.index === segIdx) || man.segments?.[0];
   const file = kind === 'segment' ? seg?.fichiers?.[curFormat] : man.videos?.[curFormat]?.fichier;
-  const caption = captions[m.id] ?? (kind === 'segment' && seg ? `${seg.rubrique} — ${seg.titre_phrase || seg.titre}\n\n${(m.legende || '').split('\n').slice(-3).join('\n')}` : m.legende || m.titre);
+  const capKey = `${m.id}:${kind}:${capLang}`;
+  const legFamily = kind === 'carrousel' || kind === 'stories' ? 'carrousel' : 'video';
+  const legAuto = man.legendes?.[legFamily]?.[capLang]
+    || (capLang === 'fr' ? (kind === 'segment' && seg ? `${seg.rubrique} — ${seg.titre_phrase || seg.titre}\n\n${(m.legende || '').split('\n').slice(-3).join('\n')}` : m.legende || m.titre) : '');
+  const caption = captions[capKey] ?? legAuto;
   const pubs = m.publications || {};
 
   const publish = (target) => {
@@ -194,8 +199,16 @@ export default function MontagesClient({ montages }) {
 
             {/* Légende + publication */}
             <div>
-              <label style={{ fontWeight: 700, fontSize: 14 }}>Légende de la publication</label>
-              <textarea value={caption} onChange={(e) => setCaptions({ ...captions, [m.id]: e.target.value })} rows={11}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <label style={{ fontWeight: 700, fontSize: 14 }}>Légende {legFamily === 'carrousel' ? 'du carrousel' : 'de la vidéo'}</label>
+                <span style={{ display: 'flex', gap: 6 }}>
+                  {[['fr', 'Français'], ['bsh', 'Bushinengue']].map(([k, l]) => (
+                    <button key={k} type="button" onClick={() => setCapLang(k)} style={{ padding: '5px 10px', borderRadius: 20, border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: 12, background: capLang === k ? C.blk : '#f3f4f6', color: capLang === k ? C.yel : '#374151' }}>{l}</button>
+                  ))}
+                </span>
+              </div>
+              {capLang === 'bsh' && <p style={{ fontSize: 12, color: '#92400e', background: '#fffbeb', padding: '6px 10px', borderRadius: 8, margin: '6px 0 0' }}>Traduction à relire avant de publier.</p>}
+              <textarea value={caption} onChange={(e) => setCaptions({ ...captions, [capKey]: e.target.value })} rows={11}
                 style={{ width: '100%', marginTop: 6, padding: 12, borderRadius: 10, border: '1px solid #d1d5db', fontSize: 14, fontFamily: 'inherit', resize: 'vertical' }} />
               <div style={{ display: 'flex', gap: 8, margin: '6px 0 16px' }}>
                 <Btn small bg="#f3f4f6" color="#111" onClick={() => navigator.clipboard?.writeText(caption)}><i className="fas fa-copy" /> Copier</Btn>
