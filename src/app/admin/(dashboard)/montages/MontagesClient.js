@@ -33,7 +33,7 @@ function Btn({ children, onClick, href, bg = C.blk, color = C.white, disabled, s
 export default function MontagesClient({ montages }) {
   const [selId, setSelId] = useState(montages[0]?.id || null);
   const [format, setFormat] = useState('4x5');
-  const [kind, setKind] = useState('video'); // video | segment | carrousel
+  const [kindState, setKind] = useState('video'); // video | segment | carrousel
   const [segIdx, setSegIdx] = useState(1);
   const [captions, setCaptions] = useState({});
   const [msg, setMsg] = useState(null);
@@ -51,6 +51,9 @@ export default function MontagesClient({ montages }) {
   }
   const man = m.manifest; const base = m.base_url;
   const fmts = FORMATS.filter((f) => man.videos?.[f.id]);
+  const hasVideo = fmts.length > 0;
+  const isPost = !hasVideo && man.carrousel?.length === 1;
+  const kind = hasVideo ? kindState : 'carrousel';
   const curFormat = man.videos?.[format] ? format : fmts[0]?.id;
   const seg = man.segments?.find((s) => s.index === segIdx) || man.segments?.[0];
   const file = kind === 'segment' ? seg?.fichiers?.[curFormat] : man.videos?.[curFormat]?.fichier;
@@ -94,7 +97,7 @@ export default function MontagesClient({ montages }) {
                 {x.poster_url && <img src={x.poster_url} alt="" style={{ width: 64, height: 80, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} />}
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <strong style={{ fontSize: 14, color: C.blk }}>{x.titre}</strong>
-                  <span style={{ fontSize: 12, color: '#6b7280' }}>{fmtDur(Number(x.duree))}</span>
+                  <span style={{ fontSize: 12, color: '#6b7280' }}>{x.duree ? fmtDur(Number(x.duree)) : (x.manifest?.carrousel?.length === 1 ? 'Post' : 'Carrousel')}</span>
                   <span style={{ fontSize: 12, color: nb ? '#059669' : '#9ca3af', fontWeight: 600 }}>{nb ? `${nb} publication${nb > 1 ? 's' : ''}` : 'Non publié'}</span>
                 </span>
               </button>
@@ -107,7 +110,7 @@ export default function MontagesClient({ montages }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div>
               <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)' }}>{m.titre}</h2>
-              <p style={{ margin: '4px 0 0', color: '#6b7280', textTransform: 'capitalize' }}>{fmtDate(m.date_actu)} · {fmtDur(Number(m.duree))} · {man.segments?.length || 0} sujets</p>
+              <p style={{ margin: '4px 0 0', color: '#6b7280', textTransform: 'capitalize' }}>{[fmtDate(m.date_actu), hasVideo ? fmtDur(Number(m.duree)) : (isPost ? 'post' : 'carrousel'), man.segments?.length ? `${man.segments.length} sujets` : null].filter(Boolean).join(' · ')}</p>
             </div>
             <Btn small bg="#fef2f2" color={C.red} onClick={() => { if (window.confirm('Supprimer ce montage et tous ses fichiers ?')) start(async () => { const r = await deleteMontage(m.id); if (!r.success) setMsg({ ok: false, text: r.error }); }); }}>
               <i className="fas fa-trash" /> Supprimer
@@ -116,9 +119,9 @@ export default function MontagesClient({ montages }) {
 
           {/* Quoi */}
           <div style={{ display: 'flex', gap: 8, margin: '18px 0 10px', flexWrap: 'wrap' }}>
-            <button type="button" style={tab(kind === 'video')} onClick={() => setKind('video')}>Vidéo complète</button>
-            <button type="button" style={tab(kind === 'segment')} onClick={() => setKind('segment')}>Segments ({man.segments?.length || 0})</button>
-            <button type="button" style={tab(kind === 'carrousel')} onClick={() => setKind('carrousel')}>Carrousel ({man.carrousel?.length || 0} images)</button>
+            {hasVideo && <button type="button" style={tab(kind === 'video')} onClick={() => setKind('video')}>Vidéo complète</button>}
+            {hasVideo && man.segments?.length > 0 && <button type="button" style={tab(kind === 'segment')} onClick={() => setKind('segment')}>Segments ({man.segments.length})</button>}
+            <button type="button" style={tab(kind === 'carrousel')} onClick={() => setKind('carrousel')}>{isPost ? 'Post (1 image)' : `Carrousel (${man.carrousel?.length || 0} images)`}</button>
           </div>
 
           {kind !== 'carrousel' && (
@@ -156,7 +159,7 @@ export default function MontagesClient({ montages }) {
                     ))}
                   </div>
                   <div style={{ marginTop: 12 }}>
-                    <Btn onClick={() => downloadAll(man.carrousel)} bg={C.yel} color={C.blk}><i className="fas fa-download" /> Télécharger les {man.carrousel.length} images</Btn>
+                    <Btn onClick={() => downloadAll(man.carrousel)} bg={C.yel} color={C.blk}><i className="fas fa-download" /> {isPost ? 'Télécharger le post' : `Télécharger les ${man.carrousel.length} images`}</Btn>
                   </div>
                 </>
               ) : (
@@ -167,6 +170,7 @@ export default function MontagesClient({ montages }) {
                     <Btn href={dl(base + file, file)} bg={C.yel} color={C.blk}><i className="fas fa-download" /> Télécharger ({FORMATS.find((f) => f.id === curFormat)?.label})</Btn>
                     {kind === 'video' && <Btn small onClick={() => downloadAll(fmts.map((f) => man.videos[f.id].fichier))}><i className="fas fa-layer-group" /> Les 3 formats</Btn>}
                     {kind === 'segment' && <Btn small onClick={() => downloadAll(man.segments.map((s) => s.fichiers[curFormat]))}><i className="fas fa-layer-group" /> Tous les segments ({curFormat.replace('x', ':')})</Btn>}
+                    {kind === 'segment' && seg?.post && <Btn small bg="#f3f4f6" color="#111" href={dl(base + seg.post, seg.post)}><i className="fas fa-image" /> Image post du sujet</Btn>}
                   </div>
                 </>
               )}
@@ -181,7 +185,7 @@ export default function MontagesClient({ montages }) {
                 <Btn small bg="#f3f4f6" color="#111" onClick={() => navigator.clipboard?.writeText(caption)}><i className="fas fa-copy" /> Copier</Btn>
               </div>
               <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>
-                Publier {kind === 'carrousel' ? 'le carrousel' : kind === 'segment' ? `le segment ${seg?.index}` : 'la vidéo'}{kind !== 'carrousel' ? ` (${curFormat.replace('x', ':')})` : ''}
+                Publier {kind === 'carrousel' ? (isPost ? 'le post' : 'le carrousel') : kind === 'segment' ? `le segment ${seg?.index}` : 'la vidéo'}{kind !== 'carrousel' ? ` (${curFormat.replace('x', ':')})` : ''}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {TARGETS.map((t) => (
