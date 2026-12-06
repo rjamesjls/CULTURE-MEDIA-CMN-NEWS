@@ -1,6 +1,5 @@
 'use server';
 
-import { supabase } from '@/lib/supabase';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
@@ -34,10 +33,12 @@ async function checkAuth() {
   if (!session) {
     throw new Error('Non autorisé');
   }
+  // Client connecté : les écritures passent avec les droits de l'utilisateur (RLS « équipe »)
+  return supabaseClient;
 }
 
 export async function saveMenu(formData) {
-  await checkAuth();
+  const supabase = await checkAuth();
 
   const id = formData.get('id');
   const label = formData.get('label');
@@ -74,7 +75,7 @@ export async function saveMenu(formData) {
 }
 
 export async function deleteMenu(id) {
-  await checkAuth();
+  const supabase = await checkAuth();
 
   const { error } = await supabase
     .from('menus')

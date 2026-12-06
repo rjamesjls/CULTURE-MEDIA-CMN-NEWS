@@ -18,7 +18,8 @@ export default function ArbitreClient({ match, players, initialEvents, tokenId }
   const [playerId, setPlayerId] = useState('');
   const [details, setDetails] = useState('');
 
-  const supabase = createClient();
+  // Client dédié à ce lien arbitre : le jeton part dans l'en-tête x-referee-token (règles RLS)
+  const [supabase] = useState(() => createClient({ isSingleton: false, global: { headers: { 'x-referee-token': tokenId } } }));
 
   useEffect(() => {
     // Realtime subscription to match updates (in case another admin edits it)
