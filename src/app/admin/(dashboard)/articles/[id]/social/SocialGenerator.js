@@ -1975,6 +1975,7 @@ Contenu: ${article.content || ''}`;
   // ════════════════════════════════════════════════════════════════════
   // GABARIT OFFICIEL « L'ESSENTIEL » (validé par RJ le 6 déc. 2026)
   // Règles : voir docs/gabarit-post-essentiel.md
+  //  - En-tête identique aux vidéos (bande bleue, logo, point rouge + date, filet blanc)
   //  - FR : fond dégradé bleu News + rayures ; BSH : blanc pur + rayures très légères
   //  - Titre : Montserrat Black (900), majuscules, 3 lignes max, mot-clé (<strong>) en jaune (FR) / rouge (BSH)
   //  - Corps : Poppins, 3 lignes (4 max), mots-clés (<strong>) en jaune (FR) / bleu (BSH)
@@ -2008,20 +2009,28 @@ Contenu: ${article.content || ''}`;
 
     return (
       <div ref={ref} className={`essentiel-post ${lang}`} style={{ width: "1080px", height: "1350px", position: "relative", overflow: "hidden", background, fontFamily: '"Montserrat", sans-serif' }}>
-        {/* Photo plein cadre */}
-        <div style={{ position: "absolute", top: 0, left: 0, width: "1080px", height: `${PH}px`, overflow: "hidden" }}>
+        {/* En-tête identique aux vidéos : bande bleue News, logo à gauche, point rouge + date à droite, filet blanc */}
+        <div style={{ position: "absolute", top: 0, left: 0, width: "1080px", height: "124px", background: "repeating-linear-gradient(-59deg, rgba(255,255,255,0.045) 0 76px, rgba(255,255,255,0) 76px 152px), linear-gradient(160deg, #050349 0%, #1a17c9 100%)" }}>
+          <img src="/afoluku-tv-logo.png" alt="AFOLUKU TV" crossOrigin="anonymous" style={{ position: "absolute", left: "40px", top: "62px", transform: "translateY(-50%)", width: "300px", height: "auto" }} />
+          {d.date && (
+            <div style={{ position: "absolute", right: "40px", top: "62px", transform: "translateY(-50%)", display: "flex", alignItems: "center", gap: "18px" }}>
+              <span style={{ width: "22px", height: "22px", borderRadius: "50%", backgroundColor: "#E30613", display: "inline-block" }} />
+              <span style={{ color: "#FFFFFF", fontWeight: 700, fontSize: "28px", textTransform: "uppercase", whiteSpace: "nowrap" }}>{d.date}</span>
+            </div>
+          )}
+          <div style={{ position: "absolute", left: "40px", right: "40px", top: "117px", height: "2px", backgroundColor: "#FFFFFF" }} />
+        </div>
+
+        {/* Photo sous l'en-tête */}
+        <div style={{ position: "absolute", top: "124px", left: 0, width: "1080px", height: `${PH - 124}px`, overflow: "hidden" }}>
           {proxiedImageUrl && (
             <img src={proxiedImageUrl} alt="" crossOrigin="anonymous" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: `${imagePosX}% ${imagePosY}%`, transform: imageZoom > 100 ? `scale(${imageZoom / 100})` : "none", transformOrigin: `${imagePosX}% ${imagePosY}%`, display: "block" }} />
           )}
-          <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to bottom, rgba(0,0,0,0.55) 0px, rgba(0,0,0,0) 200px), linear-gradient(to bottom, rgba(0,0,0,0) ${PH - 240}px, ${fade} ${PH}px)` }} />
+          <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to bottom, rgba(0,0,0,0) ${PH - 124 - 240}px, ${fade} ${PH - 124}px)` }} />
         </div>
 
-        {/* En-tête : logo, rubrique, date */}
-        <img src="/afoluku-tv-logo.png" alt="AFOLUKU TV" crossOrigin="anonymous" style={{ position: "absolute", top: "34px", left: "36px", width: "300px", height: "auto" }} />
-        <div style={{ position: "absolute", top: "36px", right: "36px", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "12px" }}>
-          <div style={{ backgroundColor: "#FCC817", color: "#030304", fontWeight: 900, fontSize: "30px", padding: "6px 22px", borderRadius: "8px", textTransform: "uppercase", whiteSpace: "nowrap" }}>{category}</div>
-          {d.date && <div style={{ color: "#FFFFFF", fontWeight: 700, fontSize: "24px", textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>{d.date}</div>}
-        </div>
+        {/* Rubrique (pastille jaune) sur la photo */}
+        <div style={{ position: "absolute", top: "148px", right: "36px", backgroundColor: "#FCC817", color: "#030304", fontWeight: 900, fontSize: "30px", padding: "6px 22px", borderRadius: "8px", textTransform: "uppercase", whiteSpace: "nowrap" }}>{category}</div>
 
         {/* Bandeau BREAKING NEWS + lieu (une seule ligne) */}
         <div style={{ position: "absolute", top: `${PH - 90}px`, left: 0, right: 0, height: "84px" }}>
