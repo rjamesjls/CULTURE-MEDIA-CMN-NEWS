@@ -1,48 +1,47 @@
-import { supabase } from '@/lib/supabase';
 import { notFound } from 'next/navigation';
+import { serviceClient } from '@/lib/interviews/admin';
 import InterviewClient from './InterviewClient';
 
-export async function generateMetadata({ params }) {
-  const resolvedParams = await params;
-  const { data: campaign } = await supabase
+export const dynamic = 'force-dynamic';
+
+async function getCampaign(token) {
+  if (!token || token.length > 64) return null;
+  const { data } = await serviceClient()
     .from('interview_campaigns')
-    .select('title, description')
-    .eq('token', resolvedParams.token)
-    .eq('is_active', true)
+    .select('id, title, description, outro, questions, token, is_active')
+    .eq('token', token)
     .single();
+  return data;
+}
 
-  if (!campaign) return { title: 'Interview non trouvée' };
-
+export async function generateMetadata({ params }) {
+  const { token } = await params;
+  const campaign = await getCampaign(token);
   return {
-    title: `Interview : ${campaign.title} | A FOLUKU TV`,
-    description: campaign.description
+    title: campaign ? `${campaign.title} | Interview AFOLUKU TV` : 'Interview | AFOLUKU TV',
+    description: campaign?.description?.slice(0, 160) || "Répondez à l'interview d'AFOLUKU TV par écrit, en vocal ou en envoyant vos documents.",
+    robots: { index: false, follow: false },
+    referrer: 'no-referrer',
   };
 }
 
 export default async function InterviewPage({ params }) {
-  const resolvedParams = await params;
-  
-  const { data: campaign, error } = await supabase
-    .from('interview_campaigns')
-    .select('*')
-    .eq('token', resolvedParams.token)
-    .eq('is_active', true)
-    .single();
+  const { token } = await params;
+  const campaign = await getCampaign(token);
+  if (!campaign) notFound();
 
-  if (error || !campaign) {
-    notFound();
+  if (!campaign.is_active) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#030304', color: '#fff', padding: 24, textAlign: 'center', fontFamily: 'Poppins, sans-serif' }}>
+        <div>
+          <div style={{ color: '#FCC817', fontWeight: 900, letterSpacing: 3, fontSize: 12 }}>AFOLUKU TV</div>
+          <h1 style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: 900 }}>{campaign.title}</h1>
+          <p style={{ color: '#d1d5db' }}>Cette interview est fermée. Pour toute question, contactez la rédaction d’AFOLUKU TV.</p>
+        </div>
+      </div>
+    );
   }
 
-  return (
-    <div style={{ backgroundColor: '#f3f4f6', minHeight: '100vh', padding: '1px' }}>
-      {/* Include global styles or just use inline since it's a specific page */}
-      <style>{`
-        body { margin: 0; font-family: var(--font-sans); }
-        .btn { display: inline-block; padding: 10px 20px; text-decoration: none; border-radius: 4px; font-weight: 500; transition: all 0.2s; border: none; cursor: pointer; }
-        .btn-primary { background-color: var(--color-primary); color: white; }
-        .btn-primary:hover { background-color: #b91c1c; }
-      `}</style>
-      <InterviewClient campaign={campaign} />
-    </div>
-  );
+  const { is_active: _active, ...publicCampaign } = campaign;
+  return <InterviewClient campaign={publicCampaign} />;
 }

@@ -15,6 +15,11 @@ export default function PublicOnly({ children }) {
   if (pathname && pathname.match(/\/[a-z]{2,3}\/magazine\/.+/)) {
     return null;
   }
+
+  // Formulaire d'interview envoyé à un invité : page autonome, sans menu du site
+  if (pathname && pathname.match(/^\/[a-z]{2,3}\/interview\/[^/]+/)) {
+    return null;
+  }
   
   return children;
 }

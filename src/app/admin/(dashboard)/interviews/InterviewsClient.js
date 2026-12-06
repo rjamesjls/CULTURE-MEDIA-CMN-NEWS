@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { toggleCampaignStatus, deleteCampaign } from './actions';
+import { normalizeSections } from '@/lib/interviews/structure';
 
 export default function InterviewsClient({ initialCampaigns }) {
   const [campaigns, setCampaigns] = useState(initialCampaigns);
@@ -26,47 +27,41 @@ export default function InterviewsClient({ initialCampaigns }) {
     }
   };
 
-  const copyLink = (token) => {
-    const url = `${window.location.origin}/interview/${token}`;
-    navigator.clipboard.writeText(url);
-    alert('Lien copié dans le presse-papier !');
+  const [copiedId, setCopiedId] = useState(null);
+  const copyLink = async (camp) => {
+    const url = `${window.location.origin}/fr/interview/${camp.token}`;
+    try { await navigator.clipboard.writeText(url); } catch { window.prompt('Copiez le lien :', url); }
+    setCopiedId(camp.id);
+    setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Count total questions across sections
-  const countQuestions = (questions) => {
-    if (!questions || !Array.isArray(questions)) return 0;
-    // New format: array of { section, questions }
-    if (questions[0] && typeof questions[0] === 'object' && questions[0].questions) {
-      return questions.reduce((acc, s) => acc + (s.questions?.length || 0), 0);
-    }
-    // Old format: flat array of strings
-    return questions.length;
+  const stats = (questions) => {
+    const sections = normalizeSections(questions);
+    return {
+      sections: sections.length,
+      questions: sections.reduce((n, s) => n + (s.kind === 'documents' ? 0 : s.questions.length), 0),
+      documents: sections.some((s) => s.kind === 'documents'),
+    };
   };
-
-  const countSections = (questions) => {
-    if (!questions || !Array.isArray(questions)) return 0;
-    if (questions[0] && typeof questions[0] === 'object' && questions[0].section) {
-      return questions.length;
-    }
-    return 1; // old format = 1 implicit section
-  };
+  const countSections = (q) => stats(q).sections;
+  const countQuestions = (q) => stats(q).questions;
 
   return (
     <div className="admin-content-card">
       <div className="admin-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 className="admin-title"><i className="fas fa-microphone-alt" style={{ color: 'var(--color-primary)' }}></i> Campagnes d'Interviews</h1>
+        <h1 className="admin-title"><i className="fas fa-microphone-alt" style={{ color: 'var(--color-primary)' }}></i> Interviews à distance</h1>
         <Link href="/admin/interviews/new" className="admin-btn admin-btn-primary">
-          <i className="fas fa-plus"></i> Nouvelle Campagne
+          <i className="fas fa-plus"></i> Nouvelle interview
         </Link>
       </div>
 
       {campaigns.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '60px 20px', color: '#6b7280' }}>
           <i className="fas fa-microphone-alt" style={{ fontSize: '48px', color: '#d1d5db', marginBottom: '15px' }}></i>
-          <h3 style={{ margin: '0 0 10px 0', color: '#374151' }}>Aucune campagne d'interview</h3>
-          <p>Créez votre première campagne pour commencer à interviewer !</p>
+          <h3 style={{ margin: '0 0 10px 0', color: '#374151' }}>Aucune interview pour le moment</h3>
+          <p>Collez votre texte de questions : le formulaire se crée tout seul.</p>
           <Link href="/admin/interviews/new" className="admin-btn admin-btn-primary" style={{ marginTop: '15px', display: 'inline-flex' }}>
-            <i className="fas fa-plus"></i> Créer ma première campagne
+            <i className="fas fa-plus"></i> Créer ma première interview
           </Link>
         </div>
       ) : (
@@ -103,11 +98,14 @@ export default function InterviewsClient({ initialCampaigns }) {
               
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <Link href={`/admin/interviews/${camp.id}`} className="admin-btn admin-btn-primary" style={{ flexGrow: 1, textAlign: 'center' }}>
-                  <i className="fas fa-eye"></i> Voir réponses
+                  <i className="fas fa-eye"></i> Réponses & lien
                 </Link>
-                <button onClick={() => copyLink(camp.token)} className="admin-btn" style={{ backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }} title="Copier le lien public">
-                  <i className="fas fa-link"></i>
+                <button onClick={() => copyLink(camp)} className="admin-btn" style={{ backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }} title="Copier le lien à envoyer">
+                  <i className={copiedId === camp.id ? 'fas fa-check' : 'fas fa-link'}></i>
                 </button>
+                <Link href={`/admin/interviews/${camp.id}/edit`} className="admin-btn" style={{ backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }} title="Modifier les questions">
+                  <i className="fas fa-pen"></i>
+                </Link>
                 <button onClick={() => handleToggle(camp.id, camp.is_active)} className="admin-btn" style={{ backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }} title={camp.is_active ? "Fermer" : "Ouvrir"}>
                   <i className={camp.is_active ? "fas fa-lock" : "fas fa-lock-open"}></i>
                 </button>
