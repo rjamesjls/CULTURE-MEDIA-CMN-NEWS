@@ -11,6 +11,17 @@ import { supabase } from "@/lib/supabase";
 import { publishToMeta, sendPostToReadersAction, unsendPostFromReadersAction } from "./social-actions";
 import { saveInstagramState, generateTitles, generateCaption } from "./instagram-actions";
 
+// Consignes de rédaction du gabarit officiel « L'essentiel » (voir docs/gabarit-post-essentiel.md)
+const GABARIT_TITRE = `RÈGLES DU GABARIT AFOLUKU TV « L'essentiel » :
+- 6 à 10 mots, 50 caractères maximum (il doit tenir sur 3 lignes en Montserrat Black majuscules).
+- Aller droit à l'essentiel : qui / quoi, avec un verbe fort. Pas de point final, pas d'emoji.
+- Mets en gras avec la balise HTML <strong> 1 à 3 mots-clés (un nom, un chiffre) : ils s'affichent en couleur.
+- INTERDICTION D'UTILISER DU MARKDOWN (aucun astérisque).`;
+const GABARIT_CORPS = `RÈGLES DU GABARIT AFOLUKU TV « L'essentiel » :
+- 3 lignes, 4 au MAXIMUM sur le visuel : 1 à 2 phrases courtes, entre 140 et 220 caractères au total.
+- Uniquement l'essentiel : quoi, qui, où, quand. Pas de détails secondaires.
+- N'invite pas à lire l'article : le bouton « ARTICLE COMPLET → AFOLUKUTV.COM » s'en charge déjà.`;
+
 export default function SocialGenerator({ article, recentArticles = [] }) {
   const router = useRouter();
   const [isGenerating, setIsGenerating] = useState(false);
@@ -368,8 +379,13 @@ export default function SocialGenerator({ article, recentArticles = [] }) {
 
   // État indépendant pour CHAQUE template
   const [templateData, setTemplateData] = useState(() => {
-    if (article.instagram_state?.templateData) return article.instagram_state.templateData;
+    if (article.instagram_state?.templateData) {
+      const saved = article.instagram_state.templateData;
+      const ref = saved["template-2"] || initialTemplateState;
+      return saved["template-6"] ? saved : { ...saved, "template-6": { ...initialTemplateState, ...ref } };
+    }
     return {
+      "template-6": { ...initialTemplateState },
       "template-1": { ...initialTemplateState },
       "template-2": { ...initialTemplateState },
       "template-3": { ...initialTemplateState, logoTheme: "black" },
@@ -379,12 +395,12 @@ export default function SocialGenerator({ article, recentArticles = [] }) {
   });
 
   const [activeLang, setActiveLang] = useState(article.instagram_state?.activeLang || "fr"); // "fr" ou "bsh"
-  const [selectedTemplateFr, setSelectedTemplateFr] = useState(article.instagram_state?.selectedTemplateFr || "template-2"); // default to Editorial Bleu
+  const [selectedTemplateFr, setSelectedTemplateFr] = useState(article.instagram_state?.selectedTemplateFr || "template-6"); // par défaut : gabarit officiel « L'essentiel »
   const [selectedTemplateBsh, setSelectedTemplateBsh] = useState(
     article.instagram_state?.selectedTemplateBsh === "template-3"
       ? "template-2"
-      : (article.instagram_state?.selectedTemplateBsh || "template-2")
-  ); // default to Editorial Bleu (template-2) comme en FR
+      : (article.instagram_state?.selectedTemplateBsh || "template-6")
+  ); // par défaut : gabarit officiel « L'essentiel » comme en FR
 
   // Gestion de l'image personnalisée & cadrage
   const [customImageUrl, setCustomImageUrl] = useState(
@@ -582,15 +598,17 @@ export default function SocialGenerator({ article, recentArticles = [] }) {
     setErrorMsg("");
     setSuccessMsg("");
     try {
-      const promptFr = `Génère 1 seul titre très court, percutant et accrocheur pour un post Instagram. 
+      const promptFr = `Génère 1 seul titre très court, percutant et accrocheur pour un post Instagram.
+${GABARIT_TITRE}
 Voici l'article d'origine :
 Titre : ${article.title}
 Contenu : ${article.content || ''}
       
 Formatte la réponse UNIQUEMENT en string, sans markdown, sans autre texte.`;
 
-      const promptBsh = `Génère 1 seul titre très court, percutant et accrocheur en langue Bushinengé (langues de Guyane/Suriname comme le Ndyuka, Aluku, Pamaka ou Sranan Tongo) pour un post Instagram. 
+      const promptBsh = `Génère 1 seul titre très court, percutant et accrocheur en langue Bushinengé (langues de Guyane/Suriname comme le Ndyuka, Aluku, Pamaka ou Sranan Tongo) pour un post Instagram.
 IMPORTANT: NE TRADUIS SURTOUT PAS EN CRÉOLE HAÏTIEN, NI CRÉOLE ANTILLAIS.
+${GABARIT_TITRE}
 Voici l'article d'origine (en français) :
 Titre : ${article.title}
 Contenu : ${article.content || ''}
@@ -625,7 +643,8 @@ Formatte la réponse UNIQUEMENT en string, sans markdown, sans autre texte.`;
     setErrorMsg("");
     setSuccessMsg("");
     try {
-      const promptFr = `Résume cet article en une version très courte (2 à 3 phrases maximum) allant à l'essentiel pour un post Instagram. 
+      const promptFr = `Résume cet article en une version très courte allant à l'essentiel pour un post Instagram.
+${GABARIT_CORPS}
 Tu dois absolument mettre en gras (avec la balise HTML <strong>) les points clés ou les mots importants dans le résumé. 
 INTERDICTION D'UTILISER DU MARKDOWN (aucun astérisque **). Utilise UNIQUEMENT la balise <strong> pour le gras.
 De plus, extrais le nom de la source d'origine de l'article (ex: Le Monde, AFP, L'Equipe, etc.). Si aucune source n'est identifiable de manière évidente, utilise "A FOLUKU TV".
@@ -638,8 +657,9 @@ Tu DOIS renvoyer UNIQUEMENT un objet JSON valide avec cette structure exacte (sa
 Titre original: ${article.title}
 Contenu: ${article.content || ''}`;
 
-      const promptBsh = `Traduis LE RÉSUMÉ de cet article en langue Bushinengé (langues de Guyane/Suriname comme le Ndyuka, Aluku, Pamaka ou Sranan Tongo) en une version très courte (2 à 3 phrases maximum) allant à l'essentiel pour un post Instagram.
+      const promptBsh = `Traduis LE RÉSUMÉ de cet article en langue Bushinengé (langues de Guyane/Suriname comme le Ndyuka, Aluku, Pamaka ou Sranan Tongo) en une version très courte allant à l'essentiel pour un post Instagram.
 IMPORTANT: NE TRADUIS SURTOUT PAS EN CRÉOLE HAÏTIEN, NI CRÉOLE ANTILLAIS.
+${GABARIT_CORPS}
 IMPORTANT: NE RENVOIE QUE LA VERSION TRADUITE EN BUSHINENGÉ. N'inclus SURTOUT PAS la version française.
 Tu dois absolument mettre en gras (avec la balise HTML <strong>) les points clés ou les mots importants dans le résumé.
 INTERDICTION D'UTILISER DU MARKDOWN (aucun astérisque **). Utilise UNIQUEMENT la balise <strong> pour le gras.
@@ -1951,7 +1971,102 @@ Contenu: ${article.content || ''}`;
     </div>
   );
 
-  
+
+  // ════════════════════════════════════════════════════════════════════
+  // GABARIT OFFICIEL « L'ESSENTIEL » (validé par RJ le 6 déc. 2026)
+  // Règles : voir docs/gabarit-post-essentiel.md
+  //  - FR : fond dégradé bleu News + rayures ; BSH : blanc pur + rayures très légères
+  //  - Titre : Montserrat Black (900), majuscules, 3 lignes max, mot-clé (<strong>) en jaune (FR) / rouge (BSH)
+  //  - Corps : Poppins, 3 lignes (4 max), mots-clés (<strong>) en jaune (FR) / bleu (BSH)
+  //  - Encadré jaune : « ARTICLE COMPLET → AFOLUKUTV.COM » tout en noir
+  //  - Anton est réservé aux vidéos : aucune Anton dans ce gabarit
+  // ════════════════════════════════════════════════════════════════════
+  const stripHtml = (h) => String(h || "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").trim();
+
+  const renderTemplateEssentiel = (lang, ref) => {
+    const isBsh = lang === "bsh";
+    const d = templateData["template-6"] || initialTemplateState;
+    const nbsp = (h) => h.replace(/«\s+/g, "«\u00a0").replace(/\s+»/g, "\u00a0»"); // guillemets insécables
+    const titleHtml = nbsp(cleanHtmlForDisplay(d[`title_${lang}`]));
+    const bodyHtml = nbsp(cleanHtmlForDisplay(d[`body_${lang}`]));
+    const bodyLen = stripHtml(bodyHtml).length;
+    const PH = bodyLen > 140 ? 640 : 700;
+    // taille du titre : ajustée à la longueur pour tenir sur 3 lignes (réglable avec le curseur)
+    const tLen = Math.max(12, stripHtml(titleHtml).length);
+    const autoSize = Math.round(Math.max(46, Math.min(84, (3 * 1008) / (0.74 * tLen * 1.05))));
+    const titleSize = d[`titleFontSize_${lang}`] || autoSize;
+    const category = d[`category_${lang}`] || (isBsh ? "NYUNSU" : "ACTUALITÉ");
+    const T = isBsh
+      ? { band: "SAN PASA NYUNSU", cta: "ARTICLE COMPLEET", follow: "FOLLOW AFOLUKU TV" }
+      : { band: "BREAKING NEWS", cta: "ARTICLE COMPLET", follow: "SUIVEZ AFOLUKU TV" };
+    const fg = isBsh ? "#0D069B" : "#FFFFFF";
+    const bodyColor = isBsh ? "#030304" : "#FFFFFF";
+    const background = isBsh
+      ? "repeating-linear-gradient(-59deg, #FFFFFF 0 76px, #F8F9FE 76px 152px)"
+      : "repeating-linear-gradient(-59deg, rgba(255,255,255,0.045) 0 76px, rgba(255,255,255,0) 76px 152px), linear-gradient(160deg, #050349 0%, #0300EB 100%)";
+    const fade = isBsh ? "#FFFFFF" : "#0A07B8";
+
+    return (
+      <div ref={ref} className={`essentiel-post ${lang}`} style={{ width: "1080px", height: "1350px", position: "relative", overflow: "hidden", background, fontFamily: '"Montserrat", sans-serif' }}>
+        {/* Photo plein cadre */}
+        <div style={{ position: "absolute", top: 0, left: 0, width: "1080px", height: `${PH}px`, overflow: "hidden" }}>
+          {proxiedImageUrl && (
+            <img src={proxiedImageUrl} alt="" crossOrigin="anonymous" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: `${imagePosX}% ${imagePosY}%`, transform: imageZoom > 100 ? `scale(${imageZoom / 100})` : "none", transformOrigin: `${imagePosX}% ${imagePosY}%`, display: "block" }} />
+          )}
+          <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to bottom, rgba(0,0,0,0.55) 0px, rgba(0,0,0,0) 200px), linear-gradient(to bottom, rgba(0,0,0,0) ${PH - 240}px, ${fade} ${PH}px)` }} />
+        </div>
+
+        {/* En-tête : logo, rubrique, date */}
+        <img src="/afoluku-tv-logo.png" alt="AFOLUKU TV" crossOrigin="anonymous" style={{ position: "absolute", top: "34px", left: "36px", width: "300px", height: "auto" }} />
+        <div style={{ position: "absolute", top: "36px", right: "36px", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "12px" }}>
+          <div style={{ backgroundColor: "#FCC817", color: "#030304", fontWeight: 900, fontSize: "30px", padding: "6px 22px", borderRadius: "8px", textTransform: "uppercase", whiteSpace: "nowrap" }}>{category}</div>
+          {d.date && <div style={{ color: "#FFFFFF", fontWeight: 700, fontSize: "24px", textShadow: "0 1px 6px rgba(0,0,0,0.5)" }}>{d.date}</div>}
+        </div>
+
+        {/* Bandeau BREAKING NEWS + lieu (une seule ligne) */}
+        <div style={{ position: "absolute", top: `${PH - 90}px`, left: 0, right: 0, height: "84px" }}>
+          <div style={{ position: "absolute", left: 0, top: 0, height: "84px", display: "flex", alignItems: "center", gap: "14px", padding: "0 56px 0 26px", background: "linear-gradient(to right, #0D069B, #E30613)", clipPath: "polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%)" }}>
+            <svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="2.6" fill="white" stroke="none" /><path d="M8 8.5a5 5 0 0 0 0 7" /><path d="M5 5.5a9 9 0 0 0 0 13" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M19 5.5a9 9 0 0 1 0 13" /></svg>
+            <span style={{ color: "#FFFFFF", fontWeight: 900, fontStyle: "italic", fontSize: "50px", whiteSpace: "nowrap", lineHeight: 1 }}>{T.band}</span>
+          </div>
+          {d.location && (
+            <div style={{ position: "absolute", right: 0, top: "6px", height: "72px", display: "flex", alignItems: "center", gap: "12px", padding: "0 36px 0 50px", backgroundColor: "#FCC817", clipPath: "polygon(26px 0, 100% 0, 100% 100%, 0 100%)" }}>
+              <svg width="34" height="34" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" fill="#0D069B" /><circle cx="12" cy="10" r="3" fill="#FCC817" /></svg>
+              <span style={{ color: "#0D069B", fontWeight: 900, fontStyle: "italic", fontSize: "40px", whiteSpace: "nowrap", textTransform: "uppercase" }}>{d.location}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Titre + essentiel */}
+        <div style={{ position: "absolute", top: `${PH + 28}px`, left: "36px", right: "36px", bottom: "238px", overflow: "hidden", display: "flex", flexDirection: "column", gap: "18px" }}>
+          <div className={`essentiel-title ${lang}`} style={{ color: fg, fontWeight: 900, fontSize: `${titleSize}px`, lineHeight: 1.1, textTransform: "uppercase", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", flexShrink: 0 }}
+            dangerouslySetInnerHTML={{ __html: titleHtml }} />
+          <div className={`essentiel-body ${lang}`} style={{ color: bodyColor, fontFamily: '"Poppins", "Montserrat", sans-serif', fontWeight: 500, fontSize: "34px", lineHeight: 1.42, display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+            dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+        </div>
+
+        {/* Encadré : ARTICLE COMPLET → AFOLUKUTV.COM (tout en noir) */}
+        <div style={{ position: "absolute", left: "36px", right: "36px", top: "1132px", height: "110px", backgroundColor: "#FCC817", borderRadius: "28px", display: "flex", alignItems: "center", justifyContent: "center", gap: isBsh ? "22px" : "26px", color: "#030304" }}>
+          <span style={{ fontWeight: 900, fontSize: isBsh ? "41px" : "44px", whiteSpace: "nowrap" }}>{T.cta}</span>
+          <span style={{ width: "68px", height: "68px", borderRadius: "50%", backgroundColor: "#030304", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#FCC817" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h13" /><path d="M13 6l6 6-6 6" /></svg>
+          </span>
+          <span style={{ fontWeight: 900, fontSize: isBsh ? "36px" : "38px", whiteSpace: "nowrap" }}>AFOLUKUTV.COM</span>
+        </div>
+
+        {/* Pied : source + suivez */}
+        <div style={{ position: "absolute", left: "36px", right: "36px", top: "1275px", borderTop: `2px solid ${isBsh ? "#D2D2E1" : "rgba(255,255,255,0.3)"}` }} />
+        <div style={{ position: "absolute", left: "36px", right: "36px", top: "1291px", height: "40px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+            <span style={{ backgroundColor: "#FCC817", color: "#030304", fontWeight: 900, fontSize: "24px", padding: "4px 14px", borderRadius: "8px" }}>Source</span>
+            <span style={{ color: fg, fontWeight: 800, fontSize: "24px" }}>{d.source || "A FOLUKU TV"}</span>
+          </div>
+          <span style={{ color: fg, fontWeight: 900, fontSize: "24px" }}>{T.follow}</span>
+        </div>
+      </div>
+    );
+  };
+
   const renderTemplateFlash = (lang, ref) => {
     return (
       <div ref={ref} style={{ width: '1080px', height: '1350px', background: 'linear-gradient(135deg, #e41318 0%, #8b0000 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
@@ -1972,6 +2087,12 @@ return (
         .insta-body strong {
           font-weight: 900 !important;
         }
+        .essentiel-title p, .essentiel-body p { display: inline; margin: 0; }
+        .essentiel-title.fr strong { color: #FCC817; font-weight: 900; }
+        .essentiel-title.bsh strong { color: #E30613; font-weight: 900; }
+        .essentiel-body strong { font-weight: 700; }
+        .essentiel-body.fr strong { color: #FCC817; }
+        .essentiel-body.bsh strong { color: #0D069B; }
         .insta-body.fr strong {
           color: #facc15 !important;
         }
@@ -2119,6 +2240,7 @@ return (
                 }}
               >
                 {[
+                  { id: "template-6", label: "★ L'essentiel (gabarit officiel)" },
                   { id: "template-1", label: "Cadre Abstrait (Rouge/Bleu)" },
                   { id: "template-2", label: "Éditorial (Fond Bleu)" },
                   { id: "template-3", label: "Éditorial (Fond Blanc)" },
@@ -2711,6 +2833,7 @@ return (
             {(activeTemplate === "template-2" ||
               activeTemplate === "template-3" ||
               activeTemplate === "template-4" ||
+              activeTemplate === "template-6" ||
               activeTemplate === "template-1") && (
               <div style={{ marginBottom: "15px" }}>
                 <label
@@ -2731,7 +2854,7 @@ return (
               </div>
             )}
 
-            {activeTemplate === "template-2" && (
+            {(activeTemplate === "template-2" || activeTemplate === "template-6") && (
               <div style={{ marginBottom: "15px" }}>
                 <label
                   style={{
@@ -2931,6 +3054,7 @@ return (
                     {selectedTemplateFr === "template-3" && renderTemplate3("fr", postRefFr)}
                     {selectedTemplateFr === "template-4" && renderTemplate4("fr", postRefFr)}
                     {selectedTemplateFr === "template-5" && renderTemplate5("fr", postRefFr)}
+                    {selectedTemplateFr === "template-6" && renderTemplateEssentiel("fr", postRefFr)}
                   </div>
                 </div>
               </div>
@@ -2944,6 +3068,7 @@ return (
                     {selectedTemplateBsh === "template-3" && renderTemplate3("bsh", postRefBsh)}
                     {selectedTemplateBsh === "template-4" && renderTemplate4("bsh", postRefBsh)}
                     {selectedTemplateBsh === "template-5" && renderTemplate5("bsh", postRefBsh)}
+                    {selectedTemplateBsh === "template-6" && renderTemplateEssentiel("bsh", postRefBsh)}
                   </div>
                 </div>
               </div>
