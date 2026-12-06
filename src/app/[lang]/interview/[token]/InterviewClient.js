@@ -1,243 +1,387 @@
 'use client';
 
-import { useState, useRef } from 'react';
-import { submitInterviewResponse } from '../actions';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import VoiceRecorder from '@/components/VoiceRecorder';
+import { createInterviewUpload, submitInterviewResponse } from '../actions';
+import { indexSections, normalizeSections, MAX_FILE_BYTES } from '@/lib/interviews/structure';
+import css from './interview.module.css';
 
-const SECTION_COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
+const ACCEPT = 'audio/*,image/*,video/mp4,video/quicktime,video/webm,.pdf,.doc,.docx,.odt,.txt,.rtf,.ppt,.pptx,.zip';
+const MAX_RECORD_SECONDS = 15 * 60;
+const emptyDraft = () => ({ session: crypto.randomUUID(), name: '', email: '', phone: '', answers: {}, voices: {}, files: {}, photo: null, consent: false });
+
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const fmtSize = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(b / 1024))} Ko`);
+const icon = (type = '') => (type.startsWith('audio') ? 'fa-music' : type.startsWith('image') ? 'fa-image' : type.startsWith('video') ? 'fa-film' : type.includes('pdf') ? 'fa-file-pdf' : 'fa-file-alt');
+
+function pickAudioType() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/aac'];
+  return types.find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+}
+const audioExt = (type) => (type.includes('mp4') || type.includes('aac') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm');
+
+// Envoi direct au stockage avec suivi de progression (URL signée créée par le serveur)
+function putFile(signedUrl, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', signedUrl);
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (key) { xhr.setRequestHeader('apikey', key); xhr.setRequestHeader('Authorization', `Bearer ${key}`); }
+    xhr.setRequestHeader('x-upsert', 'false');
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Envoi refusé (${xhr.status}).`)));
+    xhr.onerror = () => reject(new Error('Connexion interrompue. Réessayez.'));
+    const body = new FormData();
+    body.append('cacheControl', '3600');
+    body.append('', file);
+    xhr.send(body);
+  });
+}
+
+// ---------------------------------------------------------------------------
+
+function Recorder({ onDone, disabled }) {
+  const [state, setState] = useState('idle'); // idle | rec
+  const [secs, setSecs] = useState(0);
+  const rec = useRef(null);
+
+  useEffect(() => () => { rec.current?.stop?.(); }, []);
+
+  const start = async () => {
+    const type = pickAudioType();
+    if (type === null || !navigator.mediaDevices?.getUserMedia) {
+      alert("L'enregistrement vocal n'est pas disponible sur ce navigateur. Enregistrez un mémo vocal avec votre téléphone puis utilisez « Joindre un fichier ».");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const mr = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+      const chunks = [];
+      const started = Date.now();
+      mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      mr.onstop = () => {
+        clearInterval(timer);
+        stream.getTracks().forEach((t) => t.stop());
+        setState('idle');
+        const mime = (mr.mimeType || type || 'audio/webm').split(';')[0];
+        const blob = new Blob(chunks, { type: mime });
+        if (blob.size > 0) onDone(new File([blob], `vocal-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.${audioExt(mime)}`, { type: mime }), (Date.now() - started) / 1000);
+      };
+      const timer = setInterval(() => {
+        const s = (Date.now() - started) / 1000;
+        setSecs(s);
+        if (s >= MAX_RECORD_SECONDS) mr.state === 'recording' && mr.stop();
+      }, 250);
+      mr.start(1000);
+      rec.current = mr;
+      setSecs(0);
+      setState('rec');
+    } catch {
+      alert("Impossible d'accéder au micro. Autorisez le micro dans votre navigateur, ou enregistrez un mémo vocal avec votre téléphone et joignez-le.");
+    }
+  };
+  const stop = () => rec.current?.state === 'recording' && rec.current.stop();
+
+  return state === 'rec' ? (
+    <button type="button" className={`${css.btn} ${css.btnRec}`} onClick={stop}>
+      <i className="fas fa-stop"></i> Arrêter · {fmtTime(secs)}
+    </button>
+  ) : (
+    <button type="button" className={css.btn} onClick={start} disabled={disabled}>
+      <i className="fas fa-microphone"></i> Vocal
+    </button>
+  );
+}
+
+function FileList({ items, uploads, localUrls, onRemove }) {
+  if (!items.length && !uploads.length) return null;
+  return (
+    <div className={css.chips}>
+      {items.map((f) => (
+        <div key={f.path} className={css.chip}>
+          <i className={`fas ${f.duration != null ? 'fa-microphone' : icon(f.type)}`}></i>
+          {f.duration != null && localUrls[f.path] ? <audio src={localUrls[f.path]} controls preload="metadata" /> : null}
+          <span className={css.chipName}>{f.duration != null ? `Vocal · ${fmtTime(f.duration)}` : f.name}</span>
+          <span className={css.muted}><i className="fas fa-check" style={{ color: '#059669' }}></i> {fmtSize(f.size)}</span>
+          <button type="button" className={css.chipX} onClick={() => onRemove(f.path)} aria-label="Retirer"><i className="fas fa-times"></i></button>
+        </div>
+      ))}
+      {uploads.map((u) => (
+        <div key={u.id} className={css.chip}>
+          <i className={`fas ${u.error ? 'fa-exclamation-triangle' : 'fa-spinner fa-spin'}`} style={u.error ? { color: '#E30613' } : null}></i>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className={css.chipName}>{u.name}</div>
+            {u.error ? <div className={`${css.muted} ${css.err}`}>{u.error}</div> : <div className={css.progress}><span style={{ width: `${Math.round(u.progress * 100)}%` }} /></div>}
+          </div>
+          {u.error && <button type="button" className={css.chipX} onClick={u.dismiss} aria-label="Fermer"><i className="fas fa-times"></i></button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 
 export default function InterviewClient({ campaign }) {
+  const storageKey = `afoluku-interview:${campaign.token}`;
+  const sections = useMemo(() => indexSections(normalizeSections(campaign.questions)), [campaign.questions]);
+  const questionKeys = useMemo(() => sections.flatMap((s) => (s.kind === 'documents' ? [] : s.items.map((i) => i.key))), [sections]);
+
+  const [draft, setDraft] = useState(null);
+  const [uploads, setUploads] = useState([]); // {id,key,name,progress,error}
+  const [open, setOpen] = useState({});
+  const [localUrls, setLocalUrls] = useState({});
+  const [savedAt, setSavedAt] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  
-  // Voice recordings & file attachments keyed by global question index
-  const [voiceFiles, setVoiceFiles] = useState({});
-  const [attachedFiles, setAttachedFiles] = useState({});
+  const [done, setDone] = useState(false);
+  const [dragKey, setDragKey] = useState(null);
 
-  // Normalize data
-  const rawQuestions = campaign.questions || [];
-  const isNewFormat = rawQuestions.length > 0 && typeof rawQuestions[0] === 'object' && rawQuestions[0].section;
-  const sections = isNewFormat
-    ? rawQuestions
-    : [{ section: "Questions", questions: rawQuestions }];
+  // Brouillon : restauré à l'ouverture, enregistré à chaque modification
+  useEffect(() => {
+    let restored = null;
+    try { restored = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch { /* brouillon illisible */ }
+    // Lecture du brouillon local au montage (indisponible pendant le rendu serveur)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraft(restored?.session ? { ...emptyDraft(), ...restored } : emptyDraft());
+  }, [storageKey]);
+  useEffect(() => {
+    if (!draft || done) return;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(storageKey, JSON.stringify(draft)); setSavedAt(new Date()); } catch { /* stockage plein ou privé */ }
+    }, 500);
+    return () => clearTimeout(t);
+  }, [draft, storageKey, done]);
 
-  const handleVoiceRecorded = (globalIdx, file) => {
-    setVoiceFiles(prev => {
-      const updated = { ...prev };
-      if (file) { updated[globalIdx] = file; }
-      else { delete updated[globalIdx]; }
-      return updated;
-    });
-  };
+  const busy = uploads.some((u) => !u.error);
+  useEffect(() => {
+    const warn = (e) => { if (busy) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [busy]);
 
-  const handleFileAttach = (globalIdx, e) => {
-    const files = Array.from(e.target.files);
-    if (files.length > 0) {
-      setAttachedFiles(prev => ({
-        ...prev,
-        [globalIdx]: [...(prev[globalIdx] || []), ...files]
-      }));
-    }
-  };
+  const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
+  const setAnswer = (key, value) => setDraft((d) => ({ ...d, answers: { ...d.answers, [key]: value } }));
 
-  const removeAttachedFile = (globalIdx, fileIdx) => {
-    setAttachedFiles(prev => {
-      const updated = { ...prev };
-      updated[globalIdx] = updated[globalIdx].filter((_, i) => i !== fileIdx);
-      if (updated[globalIdx].length === 0) delete updated[globalIdx];
-      return updated;
-    });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    setErrorMsg('');
-
-    const formData = new FormData(e.target);
-    formData.append('campaignId', campaign.id);
-
-    // Append voice files
-    Object.entries(voiceFiles).forEach(([idx, file]) => {
-      formData.append(`voice_${idx}`, file);
-    });
-
-    // Append attached files
-    Object.entries(attachedFiles).forEach(([idx, files]) => {
-      files.forEach(file => {
-        formData.append(`file_${idx}`, file);
+  const upload = useCallback(async (file, key, kind, duration) => {
+    const id = crypto.randomUUID();
+    const dismiss = () => setUploads((u) => u.filter((x) => x.id !== id));
+    const fail = (error) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, error } : x)));
+    setUploads((u) => [...u, { id, key, name: file.name, progress: 0, dismiss }]);
+    if (file.size > MAX_FILE_BYTES) return fail('Fichier trop lourd (50 Mo max). Pour une longue vidéo, collez un lien WeTransfer ou Google Drive dans votre réponse écrite.');
+    const session = draft?.session;
+    try {
+      const res = await createInterviewUpload({ token: campaign.token, session, key: kind === 'photo' ? 'photo' : key, name: file.name, type: file.type || 'application/octet-stream', size: file.size });
+      if (!res.success) return fail(res.error);
+      await putFile(res.signedUrl, file, (p) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, progress: p } : x))));
+      const meta = { path: res.path, name: file.name, type: file.type, size: file.size, ...(duration != null ? { duration: Math.round(duration) } : {}) };
+      if (kind === 'voice' || kind === 'file') setLocalUrls((m) => ({ ...m, [res.path]: URL.createObjectURL(file) }));
+      setDraft((d) => {
+        if (kind === 'photo') return { ...d, photo: meta };
+        const bag = kind === 'voice' ? 'voices' : 'files';
+        return { ...d, [bag]: { ...d[bag], [key]: [...(d[bag][key] || []), meta] } };
       });
-    });
-
-    const result = await submitInterviewResponse(formData);
-    
-    setIsSubmitting(false);
-
-    if (result.success) {
-      setIsSuccess(true);
-    } else {
-      setErrorMsg(result.error || "Une erreur est survenue lors de l'envoi de vos réponses.");
+      dismiss();
+    } catch (err) {
+      fail(err.message || "L'envoi a échoué. Réessayez.");
     }
+  }, [campaign.token, draft?.session]);
+
+  const remove = (bag, key, path) => setDraft((d) => ({ ...d, [bag]: { ...d[bag], [key]: (d[bag][key] || []).filter((f) => f.path !== path) } }));
+  const addFiles = (key, list) => Array.from(list || []).forEach((f) => upload(f, key, 'file'));
+
+  const hasContent = (key) => !!(draft?.answers[key]?.trim() || draft?.voices[key]?.length || draft?.files[key]?.length);
+  const answeredCount = questionKeys.filter(hasContent).length;
+  const totalAnswered = draft ? new Set([...Object.keys(draft.answers).filter((k) => draft.answers[k]?.trim()), ...Object.keys(draft.voices).filter((k) => draft.voices[k]?.length), ...Object.keys(draft.files).filter((k) => draft.files[k]?.length)]).size : 0;
+
+  const handleSubmit = async () => {
+    setErrorMsg('');
+    if (busy) return setErrorMsg('Patientez : des fichiers sont encore en cours d’envoi.');
+    if (!draft.name.trim()) { setErrorMsg('Indiquez votre nom (ou celui de votre groupe) en haut de la page.'); document.getElementById('identity')?.scrollIntoView({ behavior: 'smooth' }); return; }
+    if (!draft.consent) return setErrorMsg('Cochez l’autorisation juste au-dessus du bouton pour envoyer.');
+    setIsSubmitting(true);
+    const res = await submitInterviewResponse({ token: campaign.token, ...draft });
+    setIsSubmitting(false);
+    if (!res.success) return setErrorMsg(res.error);
+    try { localStorage.removeItem(storageKey); } catch { /* rien */ }
+    setDone(true);
+    window.scrollTo({ top: 0 });
   };
 
-  if (isSuccess) {
+  if (done) {
     return (
-      <div style={{ maxWidth: '600px', margin: '100px auto', padding: '40px', backgroundColor: '#fff', borderRadius: '12px', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)', textAlign: 'center' }}>
-        <i className="fas fa-check-circle" style={{ fontSize: '64px', color: '#10b981', marginBottom: '20px' }}></i>
-        <h1 style={{ fontFamily: 'var(--font-heading)', color: 'var(--color-dark)', marginBottom: '15px' }}>Merci pour vos réponses !</h1>
-        <p style={{ color: '#4b5563', fontSize: '1.1rem', marginBottom: '30px' }}>
-          Vos réponses ont bien été transmises à la rédaction de A FOLUKU TV.
-        </p>
-        <Link href="/" className="btn btn-primary">
-          Retour à l'accueil
-        </Link>
+      <div className={css.page}>
+        <div className={css.done}>
+          <i className={`fas fa-check-circle ${css.doneIcon}`}></i>
+          <h1 className={css.title} style={{ fontSize: 26, color: "#030304" }}>Merci {draft.name.split(' ')[0]} !</h1>
+          <p className={css.muted} style={{ fontSize: 15, marginTop: 14 }}>Vos réponses, vocaux et documents ont bien été transmis à la rédaction d’AFOLUKU TV. Nous revenons vers vous si besoin.</p>
+          <p className={css.muted}>Vous avez oublié quelque chose ? Vous pouvez rouvrir ce lien et faire un nouvel envoi.</p>
+          <Link href="/" className={`${css.btn} ${css.btnDark}`} style={{ marginTop: 16, textDecoration: 'none' }}>Découvrir AFOLUKU TV</Link>
+        </div>
       </div>
     );
   }
 
-  let globalQIdx = 0;
+  if (!draft) return <div className={css.page}><div className={css.hero}><div className={css.wrap}><div className={css.kicker}>AFOLUKU TV</div></div></div></div>;
+
+  const answerBlock = (key, placeholder, rows = 4) => (
+    <>
+      <textarea className={css.textarea} rows={rows} value={draft.answers[key] || ''} onChange={(e) => setAnswer(key, e.target.value)} placeholder={placeholder} />
+      <div className={css.tools}>
+        <Recorder onDone={(file, dur) => upload(file, key, 'voice', dur)} />
+        <label className={css.btn}>
+          <i className="fas fa-paperclip"></i> Joindre
+          <input type="file" multiple accept={ACCEPT} hidden onChange={(e) => { addFiles(key, e.target.files); e.target.value = ''; }} />
+        </label>
+      </div>
+      <FileList
+        items={[...(draft.voices[key] || []), ...(draft.files[key] || [])]}
+        uploads={uploads.filter((u) => u.key === key)}
+        localUrls={localUrls}
+        onRemove={(path) => (draft.voices[key]?.some((f) => f.path === path) ? remove('voices', key, path) : remove('files', key, path))}
+      />
+    </>
+  );
+
+  const dropProps = (key) => ({
+    onDragOver: (e) => { e.preventDefault(); setDragKey(key); },
+    onDragLeave: () => setDragKey(null),
+    onDrop: (e) => { e.preventDefault(); setDragKey(null); addFiles(key, e.dataTransfer.files); },
+  });
 
   return (
-    <div style={{ maxWidth: '800px', margin: '80px auto', padding: '20px' }}>
-      <div style={{ backgroundColor: '#fff', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }}>
-        <div style={{ backgroundColor: 'var(--color-primary)', color: '#fff', padding: '40px', textAlign: 'center' }}>
-          <h1 style={{ fontFamily: 'var(--font-heading)', margin: 0, fontSize: '2.5rem' }}>{campaign.title}</h1>
-          {campaign.description && (
-            <p style={{ marginTop: '15px', fontSize: '1.1rem', opacity: 0.9 }}>{campaign.description}</p>
-          )}
+    <div className={css.page}>
+      <header className={css.hero}>
+        <div className={css.wrap}>
+          <div className={css.kicker}>AFOLUKU TV · Interview</div>
+          <h1 className={css.title}>{campaign.title}</h1>
+          {campaign.description && <p className={css.lead}>{campaign.description}</p>}
+          <div className={css.ways}>
+            <span className={css.way}><i className="fas fa-keyboard"></i> par écrit</span>
+            <span className={css.way}><i className="fas fa-microphone"></i> en vocal</span>
+            <span className={css.way}><i className="fas fa-paperclip"></i> photos, audio, PDF…</span>
+            <span className={css.way}><i className="fas fa-save"></i> brouillon enregistré sur cet appareil</span>
+          </div>
         </div>
+      </header>
 
-        <form onSubmit={handleSubmit} style={{ padding: '40px' }}>
-          {errorMsg && (
-            <div style={{ padding: '15px', backgroundColor: '#fee2e2', color: '#b91c1c', borderRadius: '8px', marginBottom: '30px' }}>
-              <i className="fas fa-exclamation-triangle"></i> {errorMsg}
+      <main className={css.wrap}>
+        <section className={css.card} id="identity">
+          <h2 className={css.cardTitle}>Qui répond ?</h2>
+          <p className={css.muted}>Vous pouvez répondre seul ou à plusieurs : indiquez votre nom ou celui du groupe.</p>
+          <div className={css.grid}>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label className={css.label} htmlFor="iv-name">Nom(s) *</label>
+              <input id="iv-name" className={css.input} value={draft.name} onChange={(e) => set({ name: e.target.value })} autoComplete="name" placeholder="Ex : Jean et Marc (PRIME)" />
             </div>
-          )}
-
-          <div style={{ marginBottom: '40px', paddingBottom: '30px', borderBottom: '1px solid #e5e7eb' }}>
-            <h3 style={{ fontFamily: 'var(--font-heading)', color: 'var(--color-dark)', marginBottom: '20px' }}>Informations personnelles</h3>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-              <div>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>Votre nom complet *</label>
-                <input type="text" name="name" required style={{ width: '100%', padding: '12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '1rem' }} />
-              </div>
-              <div>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>Adresse email</label>
-                <input type="email" name="email" style={{ width: '100%', padding: '12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '1rem' }} />
-              </div>
+            <div>
+              <label className={css.label} htmlFor="iv-phone">Téléphone / WhatsApp</label>
+              <input id="iv-phone" className={css.input} type="tel" value={draft.phone} onChange={(e) => set({ phone: e.target.value })} autoComplete="tel" />
             </div>
-
-            <div style={{ marginTop: '20px' }}>
-              <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: '#374151' }}>Photo de vous (Optionnel)</label>
-              <input type="file" name="photo" accept="image/*" style={{ width: '100%', padding: '10px', border: '1px dashed #d1d5db', borderRadius: '6px', backgroundColor: '#f9fafb' }} />
+            <div>
+              <label className={css.label} htmlFor="iv-email">E-mail</label>
+              <input id="iv-email" className={css.input} type="email" value={draft.email} onChange={(e) => set({ email: e.target.value })} autoComplete="email" />
             </div>
           </div>
-
-          {/* Info bar */}
-          <div style={{ display: 'flex', gap: '15px', marginBottom: '25px', padding: '12px 16px', backgroundColor: '#eff6ff', borderRadius: '8px', border: '1px solid #bfdbfe', fontSize: '13px', color: '#1e40af', flexWrap: 'wrap' }}>
-            <span><i className="fas fa-info-circle"></i> Pour chaque question, vous pouvez :</span>
-            <span><i className="fas fa-keyboard"></i> Écrire votre réponse</span>
-            <span><i className="fas fa-microphone"></i> Enregistrer un vocal</span>
-            <span><i className="fas fa-paperclip"></i> Joindre un fichier</span>
+          <div className={css.tools} style={{ marginTop: 14 }}>
+            <label className={css.btn}>
+              <i className="fas fa-user-circle"></i> {draft.photo ? 'Changer la photo de profil' : 'Ajouter une photo de profil'}
+              <input type="file" accept="image/*" hidden onChange={(e) => { e.target.files[0] && upload(e.target.files[0], 'photo', 'photo'); e.target.value = ''; }} />
+            </label>
+            {draft.photo && <span className={css.muted}><i className="fas fa-check" style={{ color: '#059669' }}></i> {draft.photo.name} <button type="button" className={css.chipX} onClick={() => set({ photo: null })} aria-label="Retirer la photo"><i className="fas fa-times"></i></button></span>}
           </div>
+          <FileList items={[]} uploads={uploads.filter((u) => u.key === 'photo')} localUrls={localUrls} onRemove={() => {}} />
+        </section>
 
-          {/* Sections */}
-          {sections.map((sec, sIdx) => {
-            const sectionColor = SECTION_COLORS[sIdx % SECTION_COLORS.length];
-            
-            return (
-              <div key={sIdx} style={{ marginBottom: '35px' }}>
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: '10px',
-                  padding: '12px 16px', marginBottom: '20px',
-                  backgroundColor: `${sectionColor}08`,
-                  borderRadius: '8px',
-                  borderLeft: `4px solid ${sectionColor}`
-                }}>
-                  <span style={{ width: '30px', height: '30px', borderRadius: '50%', backgroundColor: sectionColor, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: 'bold', flexShrink: 0 }}>
-                    {sIdx + 1}
-                  </span>
-                  <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#111827', fontFamily: 'var(--font-heading)' }}>{sec.section}</h3>
-                </div>
+        {sections.map((s) => (
+          <section key={s.sIdx}>
+            <div className={css.sectionHead}>
+              <span className={css.sectionNum}>{s.sIdx + 1}</span>
+              <h2 className={css.sectionTitle}>{s.section}</h2>
+            </div>
+            {s.intro && <p className={css.sectionIntro}>{s.intro}</p>}
 
-                {sec.questions.map((question, qIdx) => {
-                  const currentGlobalIdx = globalQIdx++;
-                  return (
-                    <div key={qIdx} style={{ marginBottom: '25px', backgroundColor: '#f9fafb', padding: '20px', borderRadius: '8px', borderLeft: `3px solid ${sectionColor}40` }}>
-                      <label style={{ display: 'block', marginBottom: '15px', fontWeight: '600', color: '#111827', fontSize: '1.05rem' }}>
-                        <span style={{ color: sectionColor, marginRight: '10px' }}>Q{qIdx + 1}.</span>
-                        {question}
+            {s.kind === 'documents' ? (
+              <div className={css.card}>
+                {s.items.map((item) => (
+                  <div key={item.key} className={css.docRow} style={{ display: 'block' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <span className={css.docLabel}><i className={`fas ${draft.files[item.key]?.length ? 'fa-check-circle' : 'fa-circle'}`} style={{ color: draft.files[item.key]?.length ? '#059669' : '#d1d5db', marginRight: 8 }}></i>{item.text}</span>
+                      <label className={css.btn}>
+                        <i className="fas fa-plus"></i> Ajouter
+                        <input type="file" multiple accept={ACCEPT} hidden onChange={(e) => { addFiles(item.key, e.target.files); e.target.value = ''; }} />
                       </label>
-                      
-                      {/* Text answer */}
-                      <textarea 
-                        name={`question_${currentGlobalIdx}`}
-                        rows="4"
-                        placeholder="Votre réponse écrite ici..."
-                        style={{ width: '100%', padding: '15px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '1rem', resize: 'vertical', marginBottom: '12px' }}
-                      ></textarea>
-
-                      {/* Voice + File row */}
-                      <div style={{ display: 'flex', gap: '15px', alignItems: 'center', flexWrap: 'wrap' }}>
-                        {/* Voice recorder */}
-                        <VoiceRecorder 
-                          onRecorded={(file) => handleVoiceRecorded(currentGlobalIdx, file)}
-                        />
-
-                        <div style={{ width: '1px', height: '28px', backgroundColor: '#d1d5db' }}></div>
-
-                        {/* File attachment */}
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '13px', color: '#6b7280', padding: '6px 12px', border: '1px solid #d1d5db', borderRadius: '6px', backgroundColor: '#fff' }}>
-                          <i className="fas fa-paperclip"></i> Joindre un fichier
-                          <input 
-                            type="file"
-                            multiple
-                            style={{ display: 'none' }}
-                            onChange={(e) => handleFileAttach(currentGlobalIdx, e)}
-                          />
-                        </label>
-                      </div>
-
-                      {/* Attached files list */}
-                      {attachedFiles[currentGlobalIdx] && attachedFiles[currentGlobalIdx].length > 0 && (
-                        <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          {attachedFiles[currentGlobalIdx].map((file, fIdx) => (
-                            <div key={fIdx} style={{ display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: '#eff6ff', color: '#1e40af', padding: '4px 10px', borderRadius: '15px', fontSize: '12px', border: '1px solid #bfdbfe' }}>
-                              <i className={file.type.includes('pdf') ? 'fas fa-file-pdf' : file.type.includes('image') ? 'fas fa-image' : 'fas fa-file'}></i>
-                              <span style={{ maxWidth: '120px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
-                              <i className="fas fa-times" style={{ cursor: 'pointer', marginLeft: '4px' }} onClick={() => removeAttachedFile(currentGlobalIdx, fIdx)}></i>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                    </div>
+                    <FileList items={draft.files[item.key] || []} uploads={uploads.filter((u) => u.key === item.key)} localUrls={{}} onRemove={(p) => remove('files', item.key, p)} />
+                  </div>
+                ))}
+                <label className={`${css.drop} ${dragKey === `s${s.sIdx}` ? css.dropActive : ''}`} {...dropProps(`s${s.sIdx}`)} style={{ display: 'block' }}>
+                  <i className="fas fa-cloud-upload-alt" style={{ fontSize: 26, color: '#030304' }}></i>
+                  <div style={{ marginTop: 6 }}><strong>Déposez ici tous vos fichiers</strong> ou touchez pour choisir (photos, vidéos, PDF… 50 Mo max par fichier)</div>
+                  <input type="file" multiple accept={ACCEPT} hidden onChange={(e) => { addFiles(`s${s.sIdx}`, e.target.files); e.target.value = ''; }} />
+                </label>
+                <FileList items={draft.files[`s${s.sIdx}`] || []} uploads={uploads.filter((u) => u.key === `s${s.sIdx}`)} localUrls={{}} onRemove={(p) => remove('files', `s${s.sIdx}`, p)} />
+                <div style={{ marginTop: 14 }}>
+                  <label className={css.label}>Un commentaire, ou un lien (Google Drive, WeTransfer…) pour les fichiers lourds</label>
+                  <textarea className={css.textarea} rows={2} style={{ minHeight: 60 }} value={draft.answers[`s${s.sIdx}`] || ''} onChange={(e) => setAnswer(`s${s.sIdx}`, e.target.value)} />
+                </div>
+              </div>
+            ) : (
+              <>
+                {s.items.map((item) => {
+                  const filled = hasContent(item.key);
+                  const isOpen = open[item.key] ?? filled;
+                  const n = (draft.voices[item.key]?.length || 0);
+                  const f = (draft.files[item.key]?.length || 0);
+                  return (
+                    <div key={item.key} className={`${css.question} ${filled ? css.questionDone : ''}`}>
+                      <button type="button" className={css.qHead} onClick={() => setOpen((o) => ({ ...o, [item.key]: !isOpen }))} aria-expanded={isOpen}>
+                        <span className={css.qNum}>{item.num}.</span>
+                        <span className={css.qText}>{item.text}</span>
+                        <span className={`${css.qState} ${filled ? css.qStateDone : ''}`}>
+                          {filled ? <><i className="fas fa-check"></i>{n ? ` ${n} vocal${n > 1 ? 's' : ''}` : ''}{f ? ` ${f} fichier${f > 1 ? 's' : ''}` : ''}</> : isOpen ? <i className="fas fa-chevron-up"></i> : 'Répondre'}
+                        </span>
+                      </button>
+                      {isOpen && <div className={css.qBody}>{answerBlock(item.key, 'Votre réponse… (ou enregistrez un vocal)')}</div>}
                     </div>
                   );
                 })}
-              </div>
-            );
-          })}
+                <div className={css.whole}>
+                  <p className={css.wholeTitle}><i className="fas fa-comment-dots"></i> Réponse libre sur « {s.section} »</p>
+                  <p className={css.muted} style={{ margin: '0 0 10px' }}>Pas besoin de répondre question par question : racontez librement ce thème, à l’écrit ou en un seul vocal.</p>
+                  {answerBlock(`s${s.sIdx}`, 'Racontez…', 3)}
+                </div>
+              </>
+            )}
+          </section>
+        ))}
 
-          <div style={{ marginTop: '40px', textAlign: 'center' }}>
-            <button 
-              type="submit" 
-              disabled={isSubmitting}
-              className="btn btn-primary"
-              style={{ padding: '15px 40px', fontSize: '1.1rem', borderRadius: '30px', cursor: isSubmitting ? 'not-allowed' : 'pointer', opacity: isSubmitting ? 0.7 : 1 }}
-            >
-              {isSubmitting ? (
-                <><i className="fas fa-spinner fa-spin"></i> Envoi en cours...</>
-              ) : (
-                <><i className="fas fa-paper-plane"></i> Soumettre mes réponses</>
-              )}
-            </button>
-            <p style={{ marginTop: '15px', fontSize: '0.9rem', color: '#6b7280' }}>
-              En soumettant ce formulaire, vous autorisez A FOLUKU TV à utiliser vos réponses pour la rédaction d'un article.
-            </p>
+        <section className={css.card} style={{ marginTop: 34 }}>
+          <h2 className={css.cardTitle}>Un dernier mot ?</h2>
+          <p className={css.muted}>Anecdote, souvenir, précision, autres documents : tout ce qui vous semble utile, même si cela paraît insignifiant.</p>
+          <div {...dropProps('general')} className={dragKey === 'general' ? css.dropActive : ''}>{answerBlock('general', 'Message libre…', 3)}</div>
+        </section>
+
+        {campaign.outro && <div className={css.outro}>{campaign.outro}</div>}
+
+        <label className={css.consent}>
+          <input type="checkbox" checked={draft.consent} onChange={(e) => set({ consent: e.target.checked })} />
+          <span>J’autorise AFOLUKU TV à utiliser mes réponses, vocaux, photos et documents pour préparer et publier ce contenu (article, vidéo, réseaux sociaux).</span>
+        </label>
+        {errorMsg && <div className={css.alert} role="alert"><i className="fas fa-exclamation-triangle"></i> {errorMsg}</div>}
+      </main>
+
+      <div className={css.bar}>
+        <div className={css.barInner}>
+          <div className={css.barInfo}>
+            <strong>{answeredCount}/{questionKeys.length} questions</strong>{totalAnswered > answeredCount ? ` · ${totalAnswered - answeredCount} autre${totalAnswered - answeredCount > 1 ? 's' : ''} contenu${totalAnswered - answeredCount > 1 ? 's' : ''}` : ''}
+            <br />{busy ? <><i className="fas fa-spinner fa-spin"></i> Envoi des fichiers…</> : savedAt ? <><i className="fas fa-check"></i> Brouillon enregistré</> : 'Vous pouvez revenir plus tard'}
           </div>
-        </form>
+          <button type="button" className={css.send} onClick={handleSubmit} disabled={isSubmitting || busy}>
+            {isSubmitting ? <><i className="fas fa-spinner fa-spin"></i> Envoi…</> : <><i className="fas fa-paper-plane"></i> Envoyer</>}
+          </button>
+        </div>
       </div>
     </div>
   );
