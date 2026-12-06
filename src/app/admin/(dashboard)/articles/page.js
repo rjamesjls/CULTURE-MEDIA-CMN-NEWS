@@ -5,13 +5,17 @@ import NewsroomClient from './NewsroomClient';
 
 export const revalidate = 0; // Don't cache admin pages
 
-export default async function AdminArticles() {
+export default async function AdminArticles({ searchParams }) {
+  const resolvedSearchParams = await searchParams;
+  const rawTab = resolvedSearchParams?.tab;
+  const initialTab = ['dashboard', 'articles', 'diffusion'].includes(rawTab) ? rawTab : 'dashboard';
+
   const profile = await getUserProfile();
   const supabase = await createClient();
 
   let query = supabase
     .from('articles')
-    .select('id, title, category, pub_date, slug, image_url, user_id, content, status, author, views_count, likes_count, shares_count, seo_metadata')
+    .select('id, title, category, pub_date, created_at, slug, image_url, user_id, content, status, author, views_count, likes_count, shares_count, seo_metadata')
     .order('pub_date', { ascending: false });
 
   if (profile && profile.role === 'author') {
@@ -27,7 +31,14 @@ export default async function AdminArticles() {
       {error ? (
         <p style={{ padding: '20px', color: 'red' }}>Erreur: {error.message}</p>
       ) : (
-        <NewsroomClient initialArticles={articles || []} articles={articles || []} categories={categories || []} ideas={ideas || []} profile={profile} />
+        <NewsroomClient
+          initialArticles={articles || []}
+          articles={articles || []}
+          categories={categories || []}
+          ideas={ideas || []}
+          profile={profile}
+          initialTab={initialTab}
+        />
       )}
     </div>
   );

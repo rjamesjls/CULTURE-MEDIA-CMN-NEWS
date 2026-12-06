@@ -138,7 +138,6 @@ export async function savePrivateShare(articleId, {
   }
 
   revalidatePath('/admin/articles');
-  revalidatePath('/admin/publication-center');
   revalidatePath('/');
   revalidatePath('/faits-divers');
   if (article.slug) {
@@ -207,7 +206,6 @@ export async function revokePrivateShare(articleId) {
   if (updateError) throw new Error(updateError.message);
 
   revalidatePath('/admin/articles');
-  revalidatePath('/admin/publication-center');
   revalidatePath('/');
   revalidatePath('/faits-divers');
   if (article.slug) {

@@ -10,13 +10,14 @@ export default function SocialTabs({ articleId }) {
     { name: 'Instagram', href: `/admin/articles/${articleId}/social`, icon: 'fa-instagram', type: 'fab' },
     { name: 'Facebook', href: `/admin/articles/${articleId}/facebook`, icon: 'fa-facebook', type: 'fab' },
     { name: 'Story', href: `/admin/articles/${articleId}/story`, icon: 'fa-instagram', type: 'fab' },
+    { name: 'Newsletter', href: `/admin/articles/${articleId}/newsletter`, icon: 'fa-envelope', type: 'fas' },
   ];
 
   return (
     <div style={{ marginBottom: '20px' }}>
       <div style={{ marginBottom: '15px' }}>
-        <Link href="/admin/publication-center" style={{ color: '#6b7280', textDecoration: 'none', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-          <i className="fas fa-arrow-left"></i> Retour au Publication Center
+        <Link href="/admin/articles?tab=diffusion" style={{ color: '#6b7280', textDecoration: 'none', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+          <i className="fas fa-arrow-left"></i> Retour à la Newsroom (Diffusion)
         </Link>
       </div>
       

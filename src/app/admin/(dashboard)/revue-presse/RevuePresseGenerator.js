@@ -272,7 +272,7 @@ export default function RevuePresseGenerator({ recentArticles = [] }) {
           <div style={{ padding: "20px", borderBottom: "1px solid #e5e7eb", backgroundColor: "#1e3a8a", color: "white", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <h1 style={{ fontSize: "18px", margin: 0, fontWeight: "bold", display: "flex", alignItems: "center", gap: "10px" }}>
               <button 
-                onClick={() => router.push('/admin/publication-center')}
+                onClick={() => router.push('/admin/articles?tab=diffusion')}
                 style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '30px', height: '30px', borderRadius: '50%', backgroundColor: 'rgba(255,255,255,0.2)' }}
               >
                 <i className="fas fa-arrow-left"></i>

@@ -191,7 +191,7 @@ export default function StoryGeneratorPage({ params }) {
     return (
       <div style={{ padding: '20px' }}>
         <div style={{ color: 'red', marginBottom: '20px' }}>{error}</div>
-        <Link href="/admin/publication-center" className="admin-btn" style={{ backgroundColor: '#e5e7eb' }}>
+        <Link href="/admin/articles?tab=diffusion" className="admin-btn" style={{ backgroundColor: '#e5e7eb' }}>
           Retour
         </Link>
       </div>

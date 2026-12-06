@@ -89,14 +89,11 @@ export default async function AdminLayout({ children }) {
           <Link href="/admin/ai-studio" className="admin-nav-link">
             <i className="fas fa-brain"></i> AI Studio
           </Link>
-          <Link href="/admin/publication-center" className="admin-nav-link">
-            <i className="fas fa-satellite-dish"></i> Publication Center
-          </Link>
           <Link href="/admin/revue-presse" className="admin-nav-link">
             <i className="fas fa-newspaper"></i> Revue de Presse
           </Link>
           <Link href="/admin/articles" className="admin-nav-link">
-            <i className="fas fa-newspaper"></i> Newsroom
+            <i className="fas fa-newspaper"></i> Newsroom &amp; Diffusion
           </Link>
           
           <Link href="/admin/flash-infos" className="admin-nav-link">
