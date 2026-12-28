@@ -77,6 +77,30 @@ export default function MontagesClient({ montages }) {
     });
   };
 
+  // Instagram puis Facebook en un clic : chaque réseau garde son propre résultat, un échec sur l'un ne bloque pas l'autre.
+  const publishBoth = () => {
+    const deja = ['instagram', 'facebook'].filter((t) => (Array.isArray(pubs[t]) ? pubs[t] : []).some((p) => p.kind === kind && (kind !== 'segment' || p.segmentIndex === seg?.index)));
+    const nom = (t) => TARGETS.find((x) => x.id === t).label;
+    const alerte = deja.length ? `\n\nAttention : déjà publié sur ${deja.map(nom).join(' et ')}. Il sera publié une deuxième fois.` : '';
+    if (!window.confirm(`Publier « ${m.titre} » sur Instagram ET Facebook ?${alerte}`)) return;
+    setBusy('both'); setMsg(null);
+    start(async () => {
+      const lignes = []; let ok = true;
+      for (const target of ['instagram', 'facebook']) {
+        let r;
+        try {
+          r = await publishMontage({ id: m.id, target, kind, format: curFormat, segmentIndex: seg?.index, caption });
+        } catch {
+          r = { success: false, error: 'pas de réponse du serveur. Vérifie sur le réseau avant de réessayer, le post est peut-être parti.' };
+        }
+        if (!r.success) ok = false;
+        lignes.push(r.success ? `${nom(target)} : publié.` : `${nom(target)} : non confirmé (${r.error})`);
+      }
+      setBusy(null);
+      setMsg({ ok, text: lignes.join(' ') });
+    });
+  };
+
   const downloadAll = (files) => {
     files.forEach((f, i) => setTimeout(() => { const a = document.createElement('a'); a.href = dl(base + f, f); a.download = f; document.body.appendChild(a); a.click(); a.remove(); }, i * 700));
   };
@@ -216,6 +240,12 @@ export default function MontagesClient({ montages }) {
               <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>
                 Publier {kind === 'stories' ? 'les stories' : kind === 'carrousel' ? (isPost ? 'le post' : 'le carrousel') : kind === 'segment' ? `le segment ${seg?.index}` : 'la vidéo'}{kind !== 'carrousel' ? ` (${curFormat.replace('x', ':')})` : ''}
               </div>
+              {kind !== 'stories' && (
+                <button type="button" onClick={publishBoth} disabled={pending}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '14px 16px', marginBottom: 8, borderRadius: 10, border: 'none', background: C.yel, color: C.blk, fontWeight: 800, fontSize: 15, cursor: pending ? 'wait' : 'pointer', opacity: pending ? 0.6 : 1 }}>
+                  {busy === 'both' ? <i className="fas fa-spinner fa-spin" /> : <><i className="fab fa-instagram" /><i className="fab fa-facebook-f" /></>} Publier sur Instagram + Facebook
+                </button>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {TARGETS.map((t) => (
                   <Btn key={t.id} bg={t.bg} onClick={() => publish(t.id)} disabled={pending} title={t.label}>
