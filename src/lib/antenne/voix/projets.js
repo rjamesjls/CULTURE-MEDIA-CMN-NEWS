@@ -19,4 +19,8 @@ export const garder = (p) => agir(['projets'], 'readwrite', (m) => m('projets').
 export const garderSon = (cle, pcm) => { navigator.storage?.persist?.().catch(() => {}); return agir(['sons'], 'readwrite', (m) => m('sons').put(pcm, cle)); };
 export const lireSon = (cle) => agir(['sons'], 'readonly', (m) => m('sons').get(cle));
 export const effacerSon = (cle) => agir(['sons'], 'readwrite', (m) => m('sons').delete(cle));
-export const effacer = (p) => agir(['projets', 'sons'], 'readwrite', (m) => { p.prises.forEach((x) => m('sons').delete(x.id)); return m('projets').delete(p.id); });
+// Une copie partage ses prises avec l'original : on n'efface que celles qui ne servent plus à personne.
+export async function effacer(p) {
+  const autres = new Set((await lister()).filter((q) => q.id !== p.id).flatMap((q) => q.prises.map((x) => x.id)));
+  return agir(['projets', 'sons'], 'readwrite', (m) => { p.prises.forEach((x) => { if (!autres.has(x.id)) m('sons').delete(x.id); }); return m('projets').delete(p.id); });
+}

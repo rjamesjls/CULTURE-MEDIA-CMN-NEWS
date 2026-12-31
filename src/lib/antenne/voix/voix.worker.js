@@ -2,6 +2,7 @@
 import { finir, mixer, niveau, traiter, FE } from './traitement.js';
 import { assembler, silences } from './montage.js';
 
+const REPERE = 4800, APRES = 9600; // comme dans enligne.js
 const brutes = new Map(), propres = new Map();
 let rnnoise = null, fond = null, dernier = null;
 
@@ -55,6 +56,18 @@ const faire = {
     return [{ canaux: copie, voix, intro, niveau: niveau(canaux) }, [...copie.map((c) => c.buffer), voix.buffer]];
   },
   async silences({ morceaux, bruit, options }, dire) { return [{ zones: silences(assembler(morceaux, await sources(morceaux, Math.max(bruit, 80), dire)), options) }]; },
+  // Prise allégée pour la garder en ligne : environ 1 Mo par minute, avec un repère pour la recaler (voir enligne.js).
+  async compresser({ id }) {
+    const x = brutes.get(id);
+    if (!x) throw new Error('Cette prise n’est plus là.');
+    const { createMp3Encoder } = await import('wasm-media-encoders');
+    const e = await createMp3Encoder();
+    e.configure({ sampleRate: FE, channels: 1, bitrate: 160 });
+    const y = new Float32Array(REPERE + APRES + x.length + FE * 0.2); y[REPERE] = 1; y[REPERE + 1] = -1; y.set(x, REPERE + APRES);
+    const bouts = []; for (let i = 0; i < y.length; i += FE * 10) bouts.push(e.encode([y.subarray(i, i + FE * 10)]).slice());
+    bouts.push(e.finalize().slice());
+    return [{ fichier: new Blob(bouts, { type: 'audio/mpeg' }) }];
+  },
   async mp3(_, dire) {
     if (!dernier) throw new Error('Rien à exporter.');
     const { createMp3Encoder } = await import('wasm-media-encoders');

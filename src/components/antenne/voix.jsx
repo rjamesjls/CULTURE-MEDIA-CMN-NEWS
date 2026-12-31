@@ -6,6 +6,7 @@ import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
 import { FE, NATUREL, STYLES, reglagesValides } from '@/lib/antenne/voix/traitement';
 import * as M from '@/lib/antenne/voix/montage';
 import * as P from '@/lib/antenne/voix/projets';
+import * as L from '@/lib/antenne/voix/enligne';
 import { Atelier, Ecouteur, Micro, convertir, decoder, enMono } from '@/lib/antenne/voix/studio';
 import OndeVoix, { resumer } from './onde-voix';
 import MicroIcone from './micro-icone';
@@ -52,7 +53,9 @@ export default function Voix() {
   const [envoi, setEnvoi] = useState(null); // { nom, sorte, etat }
   const [histo, setHisto] = useState({ passe: [], futur: [] });
   const [grandTexte, setGrandTexte] = useState(false);
-  const atelier = useRef(null), ecouteur = useRef(null), micro = useRef(null), niveauEl = useRef(null), cible = useRef(null), essai = useRef(0), fondVu = useRef(''), renduInfo = useRef(null), clavier = useRef(null), minuteur = useRef(null);
+  const [enLigne, setEnLigne] = useState(''); // état affiché en haut
+  const [attend, setAttend] = useState('');
+  const atelier = useRef(null), ecouteur = useRef(null), micro = useRef(null), niveauEl = useRef(null), cible = useRef(null), essai = useRef(0), fondVu = useRef(''), renduInfo = useRef(null), clavier = useRef(null), minuteur = useRef(null), projet = useRef(null), envoiEnCours = useRef(null);
 
   useEffect(() => {
     const a = (atelier.current = new Atelier((x) => setCalcul(x)));
@@ -61,7 +64,7 @@ export default function Voix() {
       surNiveau: (n) => { const el = niveauEl.current; if (!el) return; const v = n > 0.0005 ? Math.max(0, Math.min(100, 100 + (20 * Math.log10(n) * 100) / 54)) : 0; el.style.setProperty('--n', `${v}%`); el.dataset.etat = n > 0.97 ? 'fort' : n < 0.03 ? 'faible' : 'bon'; },
       surFin: (msg) => { setAvis(msg); cible.current?.finir(); },
     }));
-    P.lister().then(setProjets).catch((x) => { setProjets([]); setAvis(x.message); });
+    L.lister().then(setProjets).catch((x) => { setProjets([]); setAvis(x.message); });
     return () => { essai.current += 1; clearInterval(minuteur.current); a.fermer(); e.fermer(); m.fermer(); };
   }, []);
 
@@ -79,6 +82,44 @@ export default function Voix() {
     const t = setTimeout(() => P.garder({ ...p, maj: maintenant() }).catch((e) => setAvis(e.message)), 400);
     return () => clearTimeout(t);
   }, [p]);
+
+  // Garde aussi le projet en ligne, quelques secondes après le dernier changement.
+  useEffect(() => { projet.current = p; });
+  const synchroniser = async () => {
+    while (envoiEnCours.current) await envoiEnCours.current;
+    const q = projet.current;
+    if (!q || !q.morceaux.length || !L.change(q)) return;
+    const poser = (x) => setP((y) => (y?.id === q.id ? { ...y, ...x } : y));
+    envoiEnCours.current = (async () => {
+      setEnLigne('Envoi en ligne…');
+      try {
+        const sync = await L.envoyer(q, atelier.current);
+        projet.current = projet.current?.id === q.id ? { ...projet.current, sync } : projet.current;
+        poser({ sync });
+        await P.garder({ ...(projet.current?.id === q.id ? projet.current : q), sync, maj: maintenant() });
+        setEnLigne('Gardé en ligne');
+      } catch (e) {
+        if (e.status === 412) {
+          // Modifié ailleurs entre-temps : personne ne perd son travail, celui-ci devient une copie.
+          const copie = { id: crypto.randomUUID(), nom: `${q.nom.slice(0, 70)} (copie)`, sync: undefined };
+          await P.garder({ ...q, ...copie, maj: maintenant() });
+          poser(copie);
+          await L.rapporter(q.id).catch(() => {}); // l'original reprend la version de l'autre appareil
+          setAvis('Ce projet a aussi été modifié sur un autre appareil. Ton travail d’ici continue dans une copie.');
+        } else if (e.status === 409) poser({ sync: q.sync && { ...q.sync, sons: [] } });
+        else if (e.status === 507) { setAvis(e.message); setEnLigne('Seulement sur cet appareil'); } else setEnLigne('Pas encore en ligne');
+      } finally { envoiEnCours.current = null; }
+    })();
+    await envoiEnCours.current;
+  };
+  const synchro = useRef(null);
+  useEffect(() => { synchro.current = synchroniser; });
+  const cleContenu = p && !enCours && L.change(p) && `${p.id}${p.sync?.sons?.length === 0}${L.contenu(p)}`;
+  useEffect(() => {
+    if (!cleContenu) return;
+    const t = setTimeout(() => synchro.current(), 4000);
+    return () => clearTimeout(t);
+  }, [cleContenu]);
 
   // Recalcule le son dès que le montage ou un réglage change.
   const cleRendu = p && JSON.stringify([p.id, p.morceaux, p.reglages, effets, p.fond, biblio === null]);
@@ -124,7 +165,13 @@ export default function Voix() {
   const annuler = () => { const m = histo.passe.at(-1); if (!m) return; setHisto({ passe: histo.passe.slice(0, -1), futur: [p.morceaux, ...histo.futur] }); change({ morceaux: m }); setSelection(null); setCurseur((c) => Math.min(c, M.duree(m) / FE)); };
   const refaire = () => { const m = histo.futur[0]; if (!m) return; setHisto({ passe: [...histo.passe, p.morceaux], futur: histo.futur.slice(1) }); change({ morceaux: m }); setSelection(null); };
 
+  const choisir = async (q) => {
+    if (q.lieu !== 'en-ligne' && q.lieu !== 'plus-recent') return ouvrir(q);
+    setAvis(''); setAttend(q.id);
+    try { await ouvrir(await L.rapporter(q.id)); } catch (e) { setAvis(e.message); } finally { setAttend(''); }
+  };
   const ouvrir = async (q) => {
+    setEnLigne(q.sync && !L.change(q) ? 'Gardé en ligne' : '');
     setAvis(''); setRendu(null); setSelection(null); setCurseur(0); setLoupe({ debut: 0, zoom: 1 }); setHisto({ passe: [], futur: [] }); setEnvoi(null); setMode('fin'); fondVu.current = '';
     try {
       await atelier.current.dire('vider');
@@ -136,9 +183,12 @@ export default function Voix() {
   const fermer = async () => {
     stop();
     await P.garder({ ...p, maj: maintenant() }).catch(() => {});
-    setP(null); setRendu(null); setProjets(await P.lister());
+    setAttend('fermer');
+    await synchroniser();
+    setAttend('');
+    setP(null); setRendu(null); setProjets(await L.lister());
   };
-  const effacer = async (q) => { if (!window.confirm(`Supprimer « ${q.nom} » et toutes ses prises ?`)) return; await P.effacer(q).catch((e) => setAvis(e.message)); setProjets(await P.lister()); };
+  const effacer = async (q) => { if (!window.confirm(`Supprimer « ${q.nom} » et toutes ses prises ?`)) return; setAvis(''); try { if (q.lieu !== 'ici' || q.sync) await L.effacer(q.id); if (q.lieu !== 'en-ligne') await P.effacer(q); } catch (e) { setAvis(e.message); } setProjets(await L.lister()); };
 
   const stop = () => { ecouteur.current.stop(); setJoue(false); };
   const ecouter = () => {
@@ -249,6 +299,11 @@ export default function Voix() {
       const { id } = await uploadRadioFile(f, { purpose: 'track', title: nom, mime: 'audio/mpeg', duration });
       await api('/api/antenne/titres', 'PATCH', { id, nom, artiste: '', sorte });
       try { await api(`/api/afoluku-radio/tracks/${id}/waveform`, 'PUT', { peaks: await analyzeWaveform(f, duration) }); } catch { /* l'onde est un plus */ }
+      // Terminé : la voix est dans la radio, ses prises n'occupent plus de place en ligne.
+      while (envoiEnCours.current) await envoiEnCours.current;
+      if (projet.current.sync) await L.effacer(p.id).catch(() => {});
+      setP((q) => ({ ...q, sync: { version: 0, sons: [], contenu: L.contenu(q), fini: true } }));
+      setEnLigne('Terminé, gardé sur cet appareil');
       dire(`« ${nom} » est dans ta bibliothèque. Dans la régie, appuie sur le bouton plus de la timeline pour l’ajouter.`, true);
     } catch (x) { dire(x.message); }
   };
@@ -272,10 +327,10 @@ export default function Voix() {
       <main className="voix-accueil">
         {avis && <p role="alert" className="voix-avis">{avis}</p>}
         <button className="voix-fort" onClick={() => ouvrir(neuf(`Voix off du ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`))}>Nouvelle voix off</button>
-        <p>Tes projets restent sur cet appareil, dans ce navigateur. Seule la voix terminée part dans la bibliothèque, quand tu le demandes.</p>
+        <p>Tes projets sont gardés sur cet appareil et en ligne, pour les reprendre ailleurs. En ligne, tout s’efface au fur et à mesure : une prise qui ne sert plus, un projet ajouté à la radio, ou un projet oublié depuis 30 jours. Sur cet appareil, rien ne s’efface tout seul.</p>
         {projets?.map((q) => (
           <div key={q.id} className="voix-projet">
-            <button onClick={() => ouvrir(q)}><b>{q.nom}</b><span>{heure(M.duree(q.morceaux) / FE)}, {q.prises.length} prise{q.prises.length > 1 ? 's' : ''}, modifié le {jour(q.maj)}</span></button>
+            <button onClick={() => choisir(q)} disabled={!!attend}><b>{q.nom}</b><span>{attend === q.id ? 'Téléchargement… ' : ''}{heure(M.duree(q.morceaux) / FE)}, {q.prises.length} prise{q.prises.length > 1 ? 's' : ''}, modifié le {jour(q.maj)}, {{ ici: 'sur cet appareil', partout: 'sur cet appareil et en ligne', 'en-ligne': 'en ligne', 'plus-recent': 'version plus récente en ligne' }[q.lieu]}</span></button>
             <button onClick={() => effacer(q)} aria-label={`Supprimer ${q.nom}`}>Supprimer</button>
           </div>
         ))}
@@ -288,8 +343,9 @@ export default function Voix() {
   return (
     <div className="antenne voix">
       <header className="voix-tete">
-        <button onClick={fermer} disabled={enCours}>Mes voix off</button>
+        <button onClick={fermer} disabled={enCours || !!attend}>{attend ? 'Envoi…' : 'Mes voix off'}</button>
         <input aria-label="Nom de la voix off" value={p.nom} maxLength={80} onChange={(e) => change({ nom: e.target.value })} />
+        {enLigne && <span className="voix-enligne" role="status">{enLigne}</span>}
         <button className="voix-fort" disabled={vide || enCours} onClick={() => { stop(); setEnvoi({ nom: p.nom.trim() || 'Voix off', sorte: 'voiceover', etat: '' }); }}>Ajouter à la radio</button>
       </header>
       <main className="voix-corps">

@@ -4,7 +4,7 @@ import { postgres, identity } from '../radio/runtime.mjs';
 import '../radio/register.mjs';
 process.env.RADIO_DATABASE_URL = 'postgresql://local-test-only';
 await postgres.exec('CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA storage;CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);');
-for (const f of ['20260927120000_afoluku_radio', '20261231090000_antenne', '20261231090000_antenne']) await postgres.exec(await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'));
+for (const f of ['20260927120000_afoluku_radio', '20261231090000_antenne', '20261231090000_antenne', '20261231150000_voix', '20261231150000_voix']) await postgres.exec(await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'));
 const etat = await import('../../src/app/api/antenne/etat/route.js');
 const regie = await import('../../src/app/api/antenne/regie/route.js');
 const titres = await import('../../src/app/api/antenne/titres/route.js');
@@ -111,6 +111,33 @@ assert.equal(await nombre(), 0, 'sans signe de vie, l’auditeur est parti');
   const seul = (await (await etat.GET()).json()).programme;
   assert.deepEqual([seul.direct, seul.camera, seul.bande, seul.montage, seul.invites], [false, false, null, null, []], 'sans régie, le direct s’arrête');
   assert.equal((await demander({ action: 'ecouter' })).status, 409);
+}
+// Voix off en ligne : chacun chez soi, versions, place comptée et ménage.
+{
+  const voix = await import('../../src/app/api/antenne/voix/route.js');
+  const u = 'https://afolukutv.test/api/antenne/voix';
+  const dire = async (d, entetes = {}) => lire(await voix.POST(new Request(u, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(d) })));
+  const voir = async (i) => lire(await voix.GET(new Request(i ? `${u}?id=${i}` : u)));
+  const nb = async () => Number((await postgres.query('SELECT COUNT(*) AS n FROM afoluku_radio.voix_sons')).rows[0].n);
+  const moi = identity.user, V = crypto.randomUUID(), s1 = crypto.randomUUID(), s2 = crypto.randomUUID();
+  const projet = (morceaux) => ({ nom: 'Essai', morceaux, prises: [{ id: s1, nom: 'Prise 1', n: 100 }, { id: s2, nom: 'Prise 2', n: 50 }], reglages: {}, style: '', fond: {}, texte: '' });
+  identity.user = null; assert.equal((await voir()).status, 401); assert.equal((await dire({ action: 'effacer', id: V })).status, 401); identity.user = moi;
+  assert.equal((await dire({ action: 'effacer', id: V }, { origin: 'https://ailleurs.test' })).status, 403);
+  assert.equal((await dire({ action: 'garder', id: V, version: 0, projet: projet([{ prise: s1, de: 0, a: 9 }]) })).status, 409, 'le son d’abord');
+  for (const son of [s1, s2]) assert.equal((await dire({ action: 'envoi', voix: V, son, taille: 1000 })).status, 200);
+  let g = await dire({ action: 'garder', id: V, version: 0, projet: projet([{ prise: s1, de: 0, a: 9 }, { prise: s2, de: 0, a: 9 }]) });
+  assert.equal(g.status, 200); assert.equal(g.data.version, 1); assert.equal(await nb(), 2);
+  g = await dire({ action: 'garder', id: V, version: 1, projet: projet([{ prise: s2, de: 0, a: 9 }]) });
+  assert.deepEqual(g.data, { version: 2, sons: [s2] }); assert.equal(await nb(), 1, 'la prise remplacée part tout de suite');
+  assert.equal((await dire({ action: 'garder', id: V, version: 1, projet: projet([]) })).status, 412, 'modifié ailleurs');
+  assert.equal((await voir(V)).data.projet.prises.length, 1); assert.equal((await voir()).data.projets.length, 1);
+  assert.equal((await dire({ action: 'envoi', voix: V, son: s1, taille: 41 * 1024 * 1024 })).status, 400);
+  await postgres.query('UPDATE afoluku_radio.voix_sons SET taille=$1', [150 * 1024 * 1024]);
+  assert.equal((await dire({ action: 'envoi', voix: crypto.randomUUID(), son: s1, taille: 1000 })).status, 507);
+  identity.user = { id: '00000000-0000-4000-8000-0000000000ff' };
+  assert.equal((await voir(V)).status, 404); assert.equal((await dire({ action: 'effacer', id: V })).status, 404); assert.equal((await dire({ action: 'garder', id: V, version: 2, projet: projet([]) })).status, 404); assert.equal((await voir()).data.projets.length, 0);
+  identity.user = moi; now += 31 * 86400000;
+  assert.equal((await voir()).data.projets.length, 0, 'oublié 30 jours'); assert.equal(await nb(), 0);
 }
 Date.now = heure;
 console.log('API antenne : ok');

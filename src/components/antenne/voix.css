@@ -79,3 +79,4 @@
 .antenne.voix .voix-envoi button { margin: 0; background: #030304; color: #fff; }
 .antenne.voix .voix-envoi button[type='button'] { background: transparent; color: #030304; border: 2px solid #030304; }
 @media (max-width: 640px) { .voix-loupe { margin-left: 0; } .antenne.voix .voix-rec, .antenne.voix .voix-lire { flex: 1 1 100%; justify-content: center; } }
+.voix-enligne { font-weight: 600; font-size: 14px; }
