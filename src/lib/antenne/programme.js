@@ -170,3 +170,48 @@ export function separerTitre(brut) {
   const m = propre.match(/^(.{1,80}?)\s+[-–—|]\s+(.+)$/);
   return m ? { artiste: m[1].trim(), nom: m[2].trim() } : { artiste: '', nom: propre || 'Sans titre' };
 }
+
+export const INVITES_MAX = 4;
+
+/** Qui est à l'image : `grand` en grille, `petits` par-dessus. `ids` : invités, `clip` : le titre a une vidéo. */
+export function composer(m, { ids = [], clip = false } = {}) {
+  const cases = { Seul: ['moi'], Texte: ['moi', 'texte'], Duo: ['moi', ...ids], Invité: ids };
+  if (m?.type !== 'Incrust') return { grand: cases[m?.type]?.length ? cases[m.type] : ['moi'], petits: [] };
+  const de = (x) => ({ Moi: ['moi'], Invités: ids, Ensemble: ['moi', ...ids], Clip: clip ? ['clip'] : [] })[x] || [];
+  const grand = de(m.grand), petits = de(m.petit).filter((x) => !grand.includes(x));
+  return grand.length ? { grand, petits } : { grand: petits.length ? petits : ['moi'], petits: [] };
+}
+
+/** Emplacement de chaque case, en centièmes de la largeur. Sert au public, à la régie et à l'enregistrement. */
+export function geometrie(m, { ids, clip, vertical = false, defile = false, bande = false } = {}) {
+  const { grand, petits } = composer(m, { ids, clip });
+  const haut = vertical ? (100 * 16) / 9 : 56.25;
+  const cadre = !!m && m.cadre !== 'Aucun' && !petits.length && grand[0] !== 'clip';
+  const g = !cadre ? { x: 0, y: 0, b: 0, e: vertical ? 0.8 : 0.4 } : vertical ? { x: 4, y: 13, b: defile ? 14 : 4, e: 4 } : { x: 3, y: 7.4, b: defile ? 8.6 : 3, e: 2.4 };
+  const n = grand.length;
+  const rangs = (vertical ? [[1], [1, 1], [1, 1, 1], [2, 2], [1, 2, 2]] : [[1], [2], [3], [2, 2], [3, 2]])[Math.min(n, 5) - 1];
+  const h = (haut - g.y - g.b - g.e * (rangs.length - 1)) / rangs.length;
+  const nom = (w) => (vertical ? Math.max(3.2, Math.min(5, w * 0.08)) : Math.max(1.7, Math.min(2.7, w * 0.062)));
+  const cases = [];
+  rangs.forEach((k, r) => {
+    const large = 100 - g.x * 2;
+    const w = (large - g.e * (k - 1)) / k;
+    // Dernière rangée incomplète avec cadres : mêmes cases que la première, centrées.
+    const wc = cadre && !vertical ? (large - g.e * (rangs[0] - 1)) / rangs[0] : w;
+    const debut = g.x + (large - wc * k - g.e * (k - 1)) / 2;
+    for (let i = 0; i < k; i++) cases.push({ quoi: grand[cases.length], x: debut + i * (wc + g.e), y: g.y + r * (h + g.e), w: wc, h, cadre, nom: nom(wc), bas: defile && !cadre && r === rangs.length - 1 });
+  });
+  if (petits.length) {
+    const p = petits.length, e = 1.5;
+    const w = Math.min({ Petit: 22, Grand: 40 }[m.taille] || 30, (94 - e * (p - 1)) / p) * (p > 1 ? 0.85 : 1);
+    const hp = (w * 9) / 16, total = w * p + e * (p - 1);
+    const x = m.coin?.endsWith('gauche') ? 3 : 97 - total;
+    const y = m.coin?.startsWith('Haut') ? 8 : haut - 3 - hp - (defile ? 6 : 0) - (bande ? 9 : 0);
+    petits.forEach((quoi, i) => cases.push({ quoi, x: x + i * (w + e), y, w, h: hp, petit: true, cadre: m.cadre !== 'Aucun', nom: nom(w) }));
+  }
+  return { cases, haut };
+}
+export const placer = (k, haut) => ({ position: 'absolute', left: `${k.x}%`, top: `${(100 * k.y) / haut}%`, width: `${k.w}%`, height: `${(100 * k.h) / haut}%` });
+/** Cette image a-t-elle besoin d'un invité ? D'un clip ? */
+export const veutInvite = (m) => !!m && (['Duo', 'Invité'].includes(m.type) || (m.type === 'Incrust' && [m.grand, m.petit].some((x) => x === 'Invités' || x === 'Ensemble')));
+export const veutClip = (m) => m?.type === 'Incrust' && [m.grand, m.petit].includes('Clip');

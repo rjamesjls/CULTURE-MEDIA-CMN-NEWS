@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { situer, departs, dureeNette, dansLeFichier, passages, separerTitre, imagePublique, programmeVide, estBip } from '../../src/lib/antenne/programme.js';
+import { situer, departs, dureeNette, dansLeFichier, passages, separerTitre, imagePublique, programmeVide, estBip, composer, geometrie } from '../../src/lib/antenne/programme.js';
 
 const t = (uid, total, plus = {}) => ({ uid, id: uid, nom: uid, artiste: '', mime: 'video/mp4', total, ...plus });
 const prog = (plus) => ({ ...programmeVide(), trDef: { type: 'Coupe' }, debut: 1000, ...plus });
@@ -103,4 +103,19 @@ test('image du public, bips et titres', () => {
   assert.deepEqual(separerTitre('Pachou Man - Nous la (Clip Officiel)'), { artiste: 'Pachou Man', nom: 'Nous la' });
   assert.deepEqual(separerTitre('Lowee - Top Melanin (Remix) ft YoungBoss [MUSIC VIDEO]'), { artiste: 'Lowee', nom: 'Top Melanin (Remix) ft YoungBoss' });
   assert.deepEqual(separerTitre('BREAKING 2'), { artiste: '', nom: 'BREAKING 2' });
+});
+
+test('image composée : qui est à l’image, et où', () => {
+  const ids = ['i1', 'i2', 'i3', 'i4'], pip = (plus) => ({ type: 'Incrust', cadre: 'Jaune', grand: 'Clip', petit: 'Moi', coin: 'Bas droite', taille: 'Moyen', ...plus });
+  assert.deepEqual(composer(null, { ids }), { grand: ['moi'], petits: [] });
+  assert.deepEqual(composer(pip(), { clip: true }), { grand: ['clip'], petits: ['moi'] });
+  assert.deepEqual(composer(pip(), { clip: false }), { grand: ['moi'], petits: [] }, 'titre sans vidéo : la caméra prend toute la place');
+  assert.deepEqual(composer(pip({ petit: 'Ensemble' }), { ids, clip: true }).petits, ['moi', ...ids]);
+  // Aucune case ne sort de l'image ni n'en recouvre une autre dans la grille.
+  for (const cadre of ['Aucun', 'Jaune']) for (const vertical of [false, true]) for (const defile of [false, true]) for (let n = 0; n <= 4; n++) for (const m of [{ type: 'Duo', cadre }, pip({ cadre, petit: 'Ensemble', taille: 'Grand', coin: 'Haut gauche' })]) {
+    const { cases, haut } = geometrie(m, { ids: ids.slice(0, n), clip: true, vertical, defile, bande: true });
+    for (const k of cases) assert.ok(k.x >= -0.01 && k.y >= -0.01 && k.x + k.w <= 100.01 && k.y + k.h <= haut + 0.01 && k.w > 10 && k.h > 5, JSON.stringify({ m, n, vertical, k }));
+    const g = cases.filter((k) => !k.petit);
+    g.forEach((a, i) => g.slice(i + 1).forEach((b) => assert.ok(a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01 || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01)));
+  }
 });

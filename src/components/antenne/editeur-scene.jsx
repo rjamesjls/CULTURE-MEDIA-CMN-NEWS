@@ -33,6 +33,15 @@ export default function EditeurScene({ v }) {
           <Champ nom={v.sEcranOui ? 'Petit texte' : 'Texte à afficher'} long={!v.sEcranOui} maxLength={v.sEcranOui ? 120 : 400} value={v.sTexte} onChange={v.sEcrireTexte} />
         </Fragment>
       )}
+      {v.sIncrustOui && (
+        <Fragment>
+          <Choix titre="En grand" liste={v.sGrands} />
+          <Choix titre="En petit, par-dessus" liste={v.sPetits} />
+          <Choix titre="Place du petit" liste={v.sCoins} />
+          <Choix titre="Taille du petit" liste={v.sTailles} />
+          {v.sInverser && <div className="editeur-fin"><button onClick={v.sInverser}>Inverser le grand et le petit</button></div>}
+        </Fragment>
+      )}
       {v.sDuoOui && <Champ nom="Ton nom ou pseudo" aide="Le nom de l’invité se change dans « Invités »." maxLength={40} value={v.sMonNom} onChange={v.sEcrireMonNom} />}
       {v.sCouleurOui && <Choix titre={v.sEcranOui || v.sTexteOui ? 'Couleur' : 'Couleur du fond'} liste={v.sCouleurs} />}
       {v.sCameraOui && <Choix titre="Cadre autour des caméras" liste={v.sCadres} />}

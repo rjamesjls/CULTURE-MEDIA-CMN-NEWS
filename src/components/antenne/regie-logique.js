@@ -4,7 +4,8 @@ import { Component } from 'react';
 import { api } from '@/lib/afoluku-radio/audio';
 import { analyzeWaveform, fileMime } from '@/lib/afoluku-radio/track-media';
 import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
-import { programmeVide, situer } from '@/lib/antenne/programme';
+import { INVITES_MAX, veutClip, veutInvite, programmeVide, situer } from '@/lib/antenne/programme';
+import { placeClip } from './plateau';
 import { Lecteur } from '@/lib/antenne/lecteur';
 import { Emission, ouvrirCamera } from '@/lib/antenne/direct';
 import { Enregistreur } from '@/lib/antenne/enregistreur';
@@ -41,7 +42,7 @@ const DIFFUSE = [
   'ecran',
   'montage',
   'defile',
-  'invite',
+  'plateau',
   'logo',
   'mention',
   'volBip',
@@ -114,7 +115,7 @@ export default class RegieLogique extends Component {
     invitation: '',
     aparte: true,
     invites: [], // personnes connectées
-    invite: null, // celle qui est à l'antenne
+    plateau: [], // celles qui sont à l'antenne
     nomsInvites: {},
     microsCoupes: {}, // invités dont la régie a coupé le micro
     ecouteInv: null,
@@ -214,6 +215,42 @@ export default class RegieLogique extends Component {
         source: 'Caméra',
         montage: 'Invité',
         cadre: 'Aucun',
+        titre: '',
+        texte: '',
+        couleur: 'Noir',
+        bande: null,
+        defile: '',
+        logo: true,
+        mention: 'Direct',
+      },
+      {
+        id: 'incrust',
+        nom: 'Image dans l’image',
+        source: 'Caméra',
+        montage: 'Incrust',
+        grand: 'Clip',
+        petit: 'Moi',
+        cadre: 'Jaune',
+        coin: 'Bas droite',
+        taille: 'Moyen',
+        titre: '',
+        texte: '',
+        couleur: 'Noir',
+        bande: null,
+        defile: '',
+        logo: true,
+        mention: 'Direct',
+      },
+      {
+        id: 'reaction',
+        nom: 'Clip avec invités',
+        source: 'Caméra',
+        montage: 'Incrust',
+        grand: 'Clip',
+        petit: 'Ensemble',
+        cadre: 'Jaune',
+        coin: 'Bas droite',
+        taille: 'Moyen',
         titre: '',
         texte: '',
         couleur: 'Noir',
@@ -375,9 +412,8 @@ export default class RegieLogique extends Component {
       surInvites: (invites) => {
         const s = this.state;
         // Invité parti alors qu'il était à l'antenne : l'image revient sur l'animateur.
-        const parti = s.invite && !invites.some((x) => x.id === s.invite.id);
-        const deux = parti && s.montage && ['Duo', 'Invité'].includes(s.montage.type);
-        this.setState({ invites, ...(parti ? { invite: null } : {}), ...(deux ? { montage: null, sAnt: null } : {}) });
+        const plateau = s.plateau.filter((x) => invites.some((y) => y.id === x.id));
+        this.setState({ invites, ...(plateau.length < s.plateau.length ? this.sansEux(plateau) : {}) });
       },
     });
     this.dessiner();
@@ -463,7 +499,7 @@ export default class RegieLogique extends Component {
           parle: this.state.parle,
           volume: this.state.v[0] / 100,
           camera: this.state.camera && this.state.direct ? this.state.flux : null,
-          invite: this.state.invite ? this.state.invites.find((x) => x.id === this.state.invite.id) || null : null,
+          invites: this.state.invites,
         }),
       });
       try {
@@ -536,6 +572,11 @@ export default class RegieLogique extends Component {
     this.emission.fermer();
     this.setState({ arrive: false });
   }
+  // Quand il ne reste personne pour une image à plusieurs, elle revient sur l'animateur.
+  sansEux(plateau) {
+    const { montage } = this.state;
+    return { plateau, ...(!plateau.length && veutInvite(montage) ? { montage: null, sAnt: null } : {}) };
+  }
   sortirInvite(identite) {
     api('/api/antenne/direct', 'POST', { action: 'sortir', identite }).catch((e) => this.setState({ avis: e.message }));
   }
@@ -547,7 +588,7 @@ export default class RegieLogique extends Component {
       arrive: false,
       montage: null,
       defile: '',
-      invite: null,
+      plateau: [],
       direct: false,
       parle: false,
       camera: false,
@@ -649,7 +690,7 @@ export default class RegieLogique extends Component {
       ecran: s.ecran,
       montage: s.montage,
       defile: s.defile,
-      invite: s.invite,
+      invites: s.plateau,
       logo: s.logo,
       mention: s.mention,
     };
@@ -678,9 +719,10 @@ export default class RegieLogique extends Component {
   }
 
   // Les scènes déjà enregistrées reçoivent les nouvelles, une seule fois.
-  nouvellesScenes(anciennes) {
-    const neuves = this.state.scenes.filter((x) => ['texte', 'duo', 'invite'].includes(x.id));
-    const gardees = anciennes.filter((x) => x.id !== 'invite');
+  nouvellesScenes(anciennes, version = 1) {
+    const ids = [...(version < 2 ? ['texte', 'duo', 'invite'] : []), 'incrust', 'reaction'];
+    const neuves = this.state.scenes.filter((x) => ids.includes(x.id));
+    const gardees = anciennes.filter((x) => !ids.includes(x.id));
     const rang = gardees.findIndex((x) => x.id === 'animateur') + 1;
     return [...gardees.slice(0, rang), ...neuves, ...gardees.slice(rang)].slice(0, 24);
   }
@@ -727,7 +769,7 @@ export default class RegieLogique extends Component {
           mention: prog.mention,
           ...(silencieux ? { edit: null, pre: null, trOuv: null } : {}),
           ...(listeB ? { listeB } : {}),
-          ...(scenes ? { scenes: versionScenes ? scenes : this.nouvellesScenes(scenes), sAnt: sAnt ?? null } : {}),
+          ...(scenes ? { scenes: versionScenes >= 3 ? scenes : this.nouvellesScenes(scenes, versionScenes), sAnt: sAnt ?? null } : {}),
           ...(bs !== undefined ? { bs } : {}),
           ...(volPre !== undefined ? { volPre } : {}),
           ...(volDir !== undefined ? { volDir } : {}),
@@ -767,7 +809,7 @@ export default class RegieLogique extends Component {
           revision: this.revision,
           programme: this.versProgramme(),
           reglages: {
-            versionScenes: 2,
+            versionScenes: 3,
             invitation: s.invitation,
             coulisses: s.coulisses,
             micro: s.v[0],
@@ -1554,24 +1596,39 @@ export default class RegieLogique extends Component {
             couleur: sc.couleur,
             nom: monNom,
             cadre: sc.cadre || 'Aucun',
+            ...(sc.montage === 'Incrust' ? { grand: sc.grand, petit: sc.petit, coin: sc.coin, taille: sc.taille } : {}),
           }
         : null;
     const dP = (sc?.defile || '').trim();
     const nomDe = (x) => s.nomsInvites[x.id] ?? x.nom;
-    const candidat = s.invite ? s.invites.find((x) => x.id === s.invite.id) : s.invites[0];
-    const sansInvite = !!mP && (mP.type === 'Duo' || mP.type === 'Invité') && !candidat;
+    // Preview montre exactement qui passera : ceux déjà à l'antenne, sinon tous ceux des coulisses.
+    const regleDe = (x) => ({ id: x.id, nom: nomDe(x), micro: !s.microsCoupes[x.id], volume: 100 });
+    const plateauP = veutInvite(mP) && !s.plateau.length ? s.invites.slice(0, INVITES_MAX).map(regleDe) : s.plateau;
+    const sansInvite = veutInvite(mP) && !plateauP.length;
+    const avecClip = veutClip(mP);
     const fluxDe = (x) => (x?.image ? this.fluxInvite(x.image) : null);
     const pareil =
       JSON.stringify(mP) === JSON.stringify(s.montage) &&
       dP === s.defile &&
       (prev === 'Écran'
         ? P === prev && !!ecrP && ['titre', 'texte', 'couleur'].every((k) => ecrP[k] === s.ecran[k])
-        : prev === P && (prev === 'Caméra' || ici)) &&
+        : prev === P && ((prev === 'Caméra' && !avecClip) || ici)) &&
       (!sc ||
         prev === 'Onde' ||
         (sc.logo === s.logo &&
           sc.mention === s.mention &&
           (prev !== 'Caméra' || (s.bAnt ? s.bAnt.id : null) === (sc.bande && s.listeB.some((b) => b.id === sc.bande && b.haut.trim()) ? sc.bande : null))));
+    const vuesDe = (liste) =>
+      liste.map((x) => {
+        const la = s.invites.find((y) => y.id === x.id);
+        return { id: x.id, nom: x.nom, flux: fluxDe(la) };
+      });
+    const pInvites = sansInvite ? [{ id: 'attendu', nom: 'Invité', flux: null, vide: 'Ton invité' }] : vuesDe(plateauP),
+      aInvites = vuesDe(s.plateau);
+    const boite = (m, invites, aClip, defile, bande) => {
+      const k = placeClip(m, { ids: invites.map((x) => x.id), clip: aClip, defile: !!defile, bande: !!bande });
+      return k && { ...k, style: { ...k.style, zIndex: k.petit ? undefined : -1 } };
+    };
     const lit = s.tete !== null,
       rang = (t) => {
         const l = lit && T.id === t.id;
@@ -1598,6 +1655,8 @@ export default class RegieLogique extends Component {
       bAEmi = !!bB && (bB.id === 'animateur' || bB.id === 'invite'),
       bP = bB && bB.haut.trim() ? { id: bB.id, haut: bB.haut, bas: bB.bas, emi: bAEmi ? emi.trim() : '' } : null,
       bMeme = !!bP && !!s.bAnt && ['id', 'haut', 'bas', 'emi'].every((k) => bP[k] === s.bAnt[k]);
+    const pPlace = prev === 'Caméra' ? boite(mP, pInvites, clipT, dP, bP) : null,
+      aPlace = P === 'Caméra' ? boite(s.montage, aInvites, clip, s.defile, s.bAnt) : null;
     const bMaj = (x) => set({ listeB: s.listeB.map((b) => (b.id === s.bs ? { ...b, ...x } : b)) });
     const barres = (k, c) => this.jeux[k].refs.map((ref, i) => ({ ref, h: this.repos(i) + '%', c: k !== 1 && i % 5 === 2 ? blanc : c }));
     const debut = this.temps(T, 0),
@@ -1609,7 +1668,11 @@ export default class RegieLogique extends Component {
         : prev === 'Écran'
           ? 'Le public verra ton carton. La musique continue.'
           : prev === 'Caméra'
-            ? 'Le public verra ta caméra. La musique continue.'
+            ? avecClip && !clipT
+              ? T.nom + ' n’a pas de vidéo : le public verra les caméras seules.'
+              : avecClip
+                ? 'Le public verra les caméras et le clip de ' + T.nom + '.'
+                : 'Le public verra ta caméra. La musique continue.'
             : ici
               ? prev === 'Clip'
                 ? 'Le public verra le clip de ' + T.nom + '.'
@@ -1639,15 +1702,17 @@ export default class RegieLogique extends Component {
       pBarres: barres(2, jaune),
       aBarres: barres(3, jaune),
       pCam: prev === 'Caméra',
-      pExemple: prev === 'Clip' && !T.url,
-      pReelle: prev === 'Clip' && !!T.url,
+      pExemple: (prev === 'Clip' || !!pPlace) && !T.url,
+      pPlace,
+      aPlace,
+      pReelle: (prev === 'Clip' || !!pPlace) && !!T.url,
       pUrl: T.url || '',
       pOnde: prev === 'Onde',
       pRef: this.refVideo[0],
       pMarche: s.tete !== null || (ici && s.lecture && this.arretPre() === null) ? 'running' : 'paused',
       aCam: P === 'Caméra',
-      aExemple: P === 'Clip' && !s.cours.url,
-      aReelle: P === 'Clip' && !!s.cours.url,
+      aExemple: (P === 'Clip' || !!aPlace) && !s.cours.url,
+      aReelle: (P === 'Clip' || !!aPlace) && !!s.cours.url,
       aUrl: s.cours.url || '',
       aOnde: P === 'Onde',
       aRef: this.refVideo[1],
@@ -1693,6 +1758,7 @@ export default class RegieLogique extends Component {
                   Texte: 'M3 5h8v14H3zM14 7h7M14 11h7M14 15h5',
                   Duo: 'M3 5h8v14H3zM13 5h8v14h-8zM7 13.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4M17 13.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4',
                   Invité: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0',
+                  Incrust: 'M3 5h18v14H3zM12 12h7v5h-7z',
                 }[x.montage]
               : { Caméra: 'M3 7h11v10H3zM14 11l7-4v10l-7-4', Clip: 'M4 5h16v14H4zM10 9l5 3-5 3z', Onde: 'M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4', Écran: '' }[
                   x.source
@@ -1705,7 +1771,7 @@ export default class RegieLogique extends Component {
               : actif
                 ? 'Dans Preview'
                 : x.montage
-                  ? { Texte: 'Caméra et texte', Duo: 'Deux caméras', Invité: 'Invité' }[x.montage]
+                  ? { Texte: 'Caméra et texte', Duo: 'Moi et invités', Invité: 'Invités', Incrust: 'Image dans l’image' }[x.montage]
                   : { Caméra: 'Caméra', Clip: 'Clip', Onde: 'Onde', Écran: 'Carton' }[x.source],
           etatC: antenne ? '#FCC817' : '#D6D7E0',
           aide: 'Préparer la scène ' + (x.nom || 'sans nom') + (antenne ? ', à l’antenne' : ''),
@@ -1761,17 +1827,39 @@ export default class RegieLogique extends Component {
       aMontage: s.montage,
       aDefileT: s.defile,
       aBandeO: P === 'Caméra' ? s.bAnt : null,
-      fInvite: fluxDe(candidat),
-      aFInvite: s.invite ? fluxDe(candidat) : null,
-      nInvite: candidat ? nomDe(candidat) : 'Invité',
-      aNInvite: s.invite?.nom || 'Invité',
+      pInvites,
+      aInvites,
+      pClipOk: clipT,
+      aClipOk: clip,
+      sIncrustOui: !!sc && sc.source === 'Caméra' && sc.montage === 'Incrust',
+      sGrands: ['Clip', 'Moi', 'Invités'].map((n) =>
+        puce(n, sc?.grand === n, () =>
+          majS({ grand: n, ...(sc.petit === n || (sc.petit === 'Ensemble' && n !== 'Clip') ? { petit: n === 'Clip' ? 'Moi' : 'Clip' } : {}) }),
+        ),
+      ),
+      sPetits: [
+        ['Moi', 'Moi'],
+        ['Invités', 'Invités'],
+        ['Moi et invités', 'Ensemble'],
+        ['Clip', 'Clip'],
+      ].map(([nom, n]) => puce(nom, sc?.petit === n, () => majS({ petit: n }), n === sc?.grand || (n === 'Ensemble' && sc?.grand !== 'Clip'))),
+      sCoins: ['Haut gauche', 'Haut droite', 'Bas gauche', 'Bas droite'].map((n) => puce(n, sc?.coin === n, () => majS({ coin: n }))),
+      sTailles: ['Petit', 'Moyen', 'Grand'].map((n) => puce(n, sc?.taille === n, () => majS({ taille: n }))),
+      sInverser: sc?.petit === 'Ensemble' ? null : () => majS({ grand: sc.petit, petit: sc.grand }),
+      // Échange le grand et le petit tout de suite, chez le public.
+      inverser:
+        P === 'Caméra' && s.montage?.type === 'Incrust' && s.montage.petit !== 'Ensemble'
+          ? () => {
+              const x = { grand: s.montage.petit, petit: s.montage.grand };
+              set({ montage: { ...s.montage, ...x }, scenes: s.scenes.map((y) => (y.id === s.sAnt ? { ...y, ...x } : y)) });
+            }
+          : null,
       // ---- Invités
       coulisses: s.coulisses,
       ouvrirCoulisses: () => set({ coulisses: true, invitation: s.invitation || lienNeuf() }),
       fermerCoulisses: () => {
         s.invites.forEach((x) => this.sortirInvite(x.id));
-        const deux = s.montage && ['Duo', 'Invité'].includes(s.montage.type);
-        set({ coulisses: false, invite: null, ...(deux ? { montage: null, sAnt: null } : {}) });
+        set({ coulisses: false, ...this.sansEux([]) });
       },
       nouveauLien: () => set({ invitation: lienNeuf(), copie: false }),
       lienInvite: location.origin + '/fr/radio-invite?code=' + s.invitation,
@@ -1791,9 +1879,10 @@ export default class RegieLogique extends Component {
       aparteBascule: () => set({ aparte: !s.aparte }),
       invitesAttente: s.relais === 'pret' ? 'Personne pour l’instant. Envoie le lien, ton invité apparaîtra ici.' : 'Ouverture des coulisses…',
       invites: s.invites.map((x) => {
-        const antenne = s.invite?.id === x.id,
+        const regle = s.plateau.find((y) => y.id === x.id),
+          antenne = !!regle,
           micro = !s.microsCoupes[x.id],
-          deux = s.montage && ['Duo', 'Invité'].includes(s.montage.type);
+          maj = (z) => (antenne ? { plateau: s.plateau.map((y) => (y.id === x.id ? { ...y, ...z } : y)) } : {});
         return {
           id: x.id,
           nom: nomDe(x),
@@ -1804,17 +1893,15 @@ export default class RegieLogique extends Component {
           micro,
           sonne: micro && !x.muet,
           etatMicro: !micro ? 'micro coupé par toi' : x.muet ? 'il a coupé son micro' : 'micro ouvert',
-          volume: antenne ? s.invite.volume : 100,
+          volume: antenne ? regle.volume : 100,
+          complet: !antenne && s.plateau.length >= INVITES_MAX,
           ecoute: s.ecouteInv === x.id,
           entendu: micro && (antenne || !s.direct || s.ecouteInv === x.id),
-          renommer: (e) =>
-            set({ nomsInvites: { ...s.nomsInvites, [x.id]: e.target.value }, ...(antenne ? { invite: { ...s.invite, nom: e.target.value } } : {}) }),
+          renommer: (e) => set({ nomsInvites: { ...s.nomsInvites, [x.id]: e.target.value }, ...maj({ nom: e.target.value }) }),
           basculer: () =>
-            antenne
-              ? set({ invite: null, ...(deux ? { montage: null, sAnt: null } : {}) })
-              : set({ direct: true, invite: { id: x.id, nom: nomDe(x), micro, volume: 100 } }),
-          couper: () => set({ microsCoupes: { ...s.microsCoupes, [x.id]: micro }, ...(antenne ? { invite: { ...s.invite, micro: !micro } } : {}) }),
-          regler: (e) => set({ invite: { ...s.invite, volume: +e.target.value } }),
+            set(antenne ? this.sansEux(s.plateau.filter((y) => y.id !== x.id)) : { direct: true, plateau: [...s.plateau, regleDe(x)].slice(0, INVITES_MAX) }),
+          couper: () => set({ microsCoupes: { ...s.microsCoupes, [x.id]: micro }, ...maj({ micro: !micro }) }),
+          regler: (e) => set(maj({ volume: +e.target.value })),
           ecouter: () => set({ ecouteInv: s.ecouteInv === x.id ? null : x.id }),
           sortir: () => this.sortirInvite(x.id),
         };
@@ -1824,8 +1911,9 @@ export default class RegieLogique extends Component {
       sImages: [
         ['Caméra', 'Caméra', null],
         ['Caméra et texte', 'Caméra', 'Texte'],
-        ['Deux caméras', 'Caméra', 'Duo'],
-        ['Invité seul', 'Caméra', 'Invité'],
+        ['Moi et invités', 'Caméra', 'Duo'],
+        ['Invités seuls', 'Caméra', 'Invité'],
+        ['Image dans l’image', 'Caméra', 'Incrust'],
         ['Clip', 'Clip', null],
         ['Onde', 'Onde', null],
         ['Carton', 'Écran', null],
@@ -1833,7 +1921,16 @@ export default class RegieLogique extends Component {
         puce(
           nom,
           !!sc && sc.source === n && (sc.montage || null) === montage,
-          () => majS({ source: n, montage, ...((n === 'Écran' || montage === 'Texte') && !sc.titre ? { titre: 'AFOLUKU Radio' } : {}) }, { prev: n }),
+          () =>
+            majS(
+              {
+                source: n,
+                montage,
+                ...(montage === 'Incrust' && !sc.grand ? { grand: 'Clip', petit: 'Moi', coin: 'Bas droite', taille: 'Moyen' } : {}),
+                ...((n === 'Écran' || montage === 'Texte') && !sc.titre ? { titre: 'AFOLUKU Radio' } : {}),
+              },
+              { prev: n },
+            ),
           n === 'Caméra' && !CAMERA,
         ),
       ),
@@ -1999,7 +2096,7 @@ export default class RegieLogique extends Component {
       passer: () => {
         if (pareil || sansInvite) return;
         this.finEcoute();
-        const sansTitre = prev === 'Caméra' || prev === 'Écran';
+        const sansTitre = (prev === 'Caméra' && !(avecClip && clipT)) || prev === 'Écran';
         if (!sansTitre && !ici) this.jouer(T.id, T.bib && { ...T, id: crypto.randomUUID(), bib: false });
         // Preview reprend ce qui était à l'antenne, avec sa scène.
         const avant = s.scenes.find((x) => x.id === s.sAnt && x.source === P);
@@ -2017,9 +2114,7 @@ export default class RegieLogique extends Component {
           ecran: ecrP,
           montage: mP,
           defile: dP,
-          ...(mP && (mP.type === 'Duo' || mP.type === 'Invité') && !s.invite
-            ? { invite: { id: candidat.id, nom: nomDe(candidat), micro: !s.microsCoupes[candidat.id], volume: 100 } }
-            : {}),
+          plateau: plateauP,
           ...(sc ? { logo: sc.logo, mention: sc.mention } : {}),
           ...(prev === 'Caméra'
             ? { camera: true, video: true, direct: true, bAnt: bP }

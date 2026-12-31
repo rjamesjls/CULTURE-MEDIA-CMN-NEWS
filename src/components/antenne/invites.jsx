@@ -17,7 +17,7 @@ export default function Invites({ v }) {
     <section className="invites" aria-label="Invités">
       <div className="invites-haut">
         <h2>Invités</h2>
-        <p>Envoie un lien, la personne t’appelle en vidéo. Elle arrive d’abord en coulisses : le public ne la voit que quand tu la mets à l’antenne.</p>
+        <p>Envoie un lien, la personne t’appelle en vidéo. Elle arrive d’abord en coulisses : le public ne la voit que quand tu la mets à l’antenne. Tu peux avoir quatre invités, avec le même lien.</p>
       </div>
       {!v.coulisses ? (
         <button className="invites-ouvrir" onClick={v.ouvrirCoulisses}>Inviter quelqu’un en vidéo</button>
@@ -46,7 +46,7 @@ export default function Invites({ v }) {
                 </div>
                 <label>Nom ou pseudo<input type="text" maxLength={40} value={x.nom} onChange={x.renommer} /></label>
                 <div className="invite-boutons">
-                  <button onClick={x.basculer} data-fort="" data-rouge={x.antenne ? undefined : ''}>{x.antenne ? 'Retirer de l’antenne' : 'Mettre à l’antenne'}</button>
+                  <button onClick={x.basculer} disabled={x.complet} data-fort="" data-rouge={x.antenne ? undefined : ''}>{x.antenne ? 'Retirer de l’antenne' : 'Mettre à l’antenne'}</button>
                   <button onClick={x.couper}><MicroIcone ouvert={!x.micro} taille={18} /> {x.micro ? 'Couper son micro' : 'Rouvrir son micro'}</button>
                   {!x.antenne && v.direct && <button onClick={x.ecouter}>{x.ecoute ? 'Ne plus l’écouter' : 'L’écouter'}</button>}
                   <button onClick={x.sortir}>Raccrocher</button>

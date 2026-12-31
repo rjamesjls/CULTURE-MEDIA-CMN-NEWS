@@ -1,6 +1,6 @@
 // Lecteur de la radio : joue à la bonne seconde ce que dit le moteur (programme.js).
 // Les fondus, les coupes et les bips se font ici, chez l'auditeur : aucun fichier n'est refabriqué.
-import { situer, dansLeFichier, estBip, passages } from './programme';
+import { INVITES_MAX, situer, dansLeFichier, estBip, passages } from './programme';
 
 const SILENCE = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
 const PREPARER = 15; // secondes avant la fin pour charger le titre suivant
@@ -42,7 +42,7 @@ export class Lecteur {
     this.niveau = 1;
     this.actif = false;
     this.pistes = [];
-    this.voix = { hote: {}, invite: {} };
+    this.voix = { hote: {}, ...Object.fromEntries(Array.from({ length: INVITES_MAX }, (_, i) => [`invite${i}`, {}])) };
     this.ecran = null;
   }
 
@@ -74,13 +74,24 @@ export class Lecteur {
     this.surEtat({ joue: false });
   }
 
-  // Voix du direct : `hote` pour l'animateur, `invite` pour l'invité. Ailleurs que sur iPhone elles
+  // Voix du direct : `hote` pour l'animateur, `invite0` à `invite3` pour les invités. Ailleurs que sur iPhone elles
   // passent par l'analyse, pour animer les ondes.
   brancherVoix(flux, qui = 'hote') {
     const v = this.voix[qui];
     if (v.flux === flux) return;
     v.flux = flux;
     if (v.el) this.poserVoix(v);
+  }
+  // Chaque invité garde sa place tant qu'il est là : les autres ne sont pas coupés quand l'un part.
+  brancherInvites(liste) {
+    const places = Object.keys(this.voix).filter((k) => k !== 'hote');
+    places.forEach((k) => { const v = this.voix[k]; if (v.id && !liste.some((x) => x.id === v.id)) { v.id = null; this.brancherVoix(null, k); } });
+    liste.forEach((x) => {
+      const k = places.find((y) => this.voix[y].id === x.id) || places.find((y) => !this.voix[y].id);
+      if (!k) return;
+      Object.assign(this.voix[k], { id: x.id, volume: x.volume });
+      this.brancherVoix(x.flux, k);
+    });
   }
   poserVoix(v) {
     v.source?.disconnect();
@@ -102,7 +113,7 @@ export class Lecteur {
     this.arreter();
     this.viderPistes();
     this.brancherVoix(null);
-    this.brancherVoix(null, 'invite');
+    this.brancherInvites([]);
     this.ctx?.close();
     this.ctx = null;
   }
@@ -115,6 +126,21 @@ export class Lecteur {
     if (jouait) { clearInterval(this.minuterie); this.actif = false; }
     this.viderPistes();
     if (jouait) this.demarrer();
+  }
+
+  // Image du clip posée dans une autre image : une vidéo muette suit le son sans jamais l'interrompre.
+  // iPhone refuse un nouvel élément sonore sans geste de l'auditeur ; une vidéo muette passe toujours.
+  suivreMiroir(liste) {
+    const el = this.miroir;
+    if (!el) return;
+    const v = liste.find((x) => x.titre && !x.attente);
+    const p = v && this.pistes.find((x) => x.cle === v.cle);
+    if (!p || !v.titre.mime?.startsWith('video/')) { if (!el.paused) el.pause(); el.style.opacity = '0'; return; }
+    el.style.opacity = '1';
+    if (this.cleMiroir !== v.cle || !el.src) { this.cleMiroir = v.cle; this.miroirVu = 0; el.src = adresse(v.id); el.currentTime = p.el.currentTime; }
+    const t = performance.now();
+    if (!el.seeking && Math.abs(el.currentTime - p.el.currentTime) > 0.35 && t - this.miroirVu > 2500) { this.miroirVu = t; el.currentTime = p.el.currentTime + 0.1; }
+    if (el.paused) el.play()?.catch(() => {});
   }
 
   creerPistes() {
@@ -174,12 +200,12 @@ export class Lecteur {
 
     // `parle` vient du relais chez l'auditeur (immédiat), du programme dans la régie.
     // `silence` : dans la régie sans casque, les haut-parleurs se taisent quand le micro est ouvert.
-    const cible = this.baisse * ((this.parle ?? prog.parle) || prog.invite?.micro ? (this.silence ? 0 : 0.15) : 1);
+    const cible = this.baisse * ((this.parle ?? prog.parle) || prog.invites?.some((x) => x.micro) ? (this.silence ? 0 : 0.15) : 1);
     this.efface = appareilApple() && cible < 0.5; // iPhone : volume non réglable, la musique se tait
-    const { hote, invite } = this.voix;
-    if (hote.gain) hote.gain.gain.value = this.volume;
-    if (invite.gain) invite.gain.gain.value = this.volume * ((prog.invite?.volume ?? 100) / 100);
-    if (invite.el && !this.ctx) invite.el.muted = !prog.invite?.volume;
+    for (const v of Object.values(this.voix)) {
+      if (v.gain) v.gain.gain.value = this.volume * ((v.volume ?? 100) / 100);
+      if (v.id && v.el && !this.ctx) v.el.muted = !v.volume;
+    }
     this.niveau += (cible - this.niveau) * 0.35;
     if (Math.abs(cible - this.niveau) < 0.01) this.niveau = cible;
 
@@ -200,6 +226,7 @@ export class Lecteur {
       if (v.titre && !v.attente && estBip(v.titre, p.el.currentTime)) bip = true;
     }
     this.bip(bip, prog);
+    this.suivreMiroir(liste);
     this.surEtat({ joue: true, ici, bloque: this.bloque, charge: liste.some((v) => !v.attente && this.pistes.find((p) => p.cle === v.cle)?.el.readyState < 3) });
   }
 

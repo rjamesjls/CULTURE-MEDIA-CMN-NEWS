@@ -5,9 +5,9 @@ import { Suivi } from '@/lib/antenne/suivi';
 import { Lecteur } from '@/lib/antenne/lecteur';
 import { Reception } from '@/lib/antenne/direct';
 import Habillage from './habillage';
-import Plateau from './plateau';
+import Plateau, { placeClip } from './plateau';
 import { ListenerPresence, listenerId } from '@/lib/afoluku-radio/listener-presence';
-import { imagePublique, situer } from '@/lib/antenne/programme';
+import { composer, imagePublique, situer } from '@/lib/antenne/programme';
 
 const BARRES = 30;
 const repos = (i) => Math.round(10 + 34 * Math.abs(Math.sin(i * 1.7 + 0.6)));
@@ -47,7 +47,7 @@ export default function Ecoute({ lang }) {
     // Le relais du direct ne s'ouvre que pour ceux qui écoutent, et seulement pendant le direct.
     // On n'entend un invité que si la régie l'a mis à l'antenne, micro ouvert.
     const sons = new Map();
-    const voixInvite = () => { const i = s.programme?.invite; l.brancherVoix((i?.micro && sons.get(i.id)) || null, 'invite'); };
+    const voixInvite = () => l.brancherInvites((s.programme?.invites || []).filter((i) => i.micro && sons.has(i.id)).map((i) => ({ id: i.id, volume: i.volume, flux: sons.get(i.id) })));
     const reception = new Reception({
       surVoix: (flux, qui) => {
         if (qui === 'tous') { sons.clear(); l.brancherVoix(null); }
@@ -68,7 +68,7 @@ export default function Ecoute({ lang }) {
       const t = ici?.titres[0];
       setVue((avant) => {
         const suite = (ici?.titres || []).slice(1, 5).map((x) => ({ cle: `${x.uid}:${x.tours || 0}`, nom: x.nom, artiste: x.artiste }));
-        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: imagePublique(s.programme, t), bande: s.programme.bande || null, montage: s.programme.montage || null, defile: s.programme.defile || '', invite: s.programme.invite || null, ecran: s.programme.ecran || null, logo: s.programme.logo, mention: s.programme.mention, suite };
+        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: imagePublique(s.programme, t), bande: s.programme.bande || null, montage: s.programme.montage || null, defile: s.programme.defile || '', invites: (s.programme.invites || []).map(({ id, nom }) => ({ id, nom })), aClip: !!t?.mime?.startsWith('video/'), ecran: s.programme.ecran || null, logo: s.programme.logo, mention: s.programme.mention, suite };
         return JSON.stringify(neuve) === JSON.stringify(avant) ? avant : neuve;
       });
     };
@@ -105,15 +105,17 @@ export default function Ecoute({ lang }) {
   const clip = vue.image === 'Clip';
   const carton = vue.image === 'Écran' && vue.ecran;
   const camera = images.hote || null;
-  const deLInvite = (vue.invite && images[vue.invite.id]) || null;
-  const uneImage = !!camera || !!deLInvite;
+  const invites = vue.invites || [];
+  const uneImage = !!camera || invites.some((x) => images[x.id]);
   const enCamera = vue.image === 'Caméra' && uneImage && !sansCamera;
-  // Seules les images à deux cases changent entre TV et vertical.
-  const deuxCases = enCamera && ['Duo', 'Texte'].includes(vue.montage?.type);
+  // Seules les images en grille changent entre TV et vertical.
+  const compose = composer(vue.montage, { ids: invites.map((x) => x.id), clip: vue.aClip });
+  const deuxCases = enCamera && compose.grand.length > 1 && !compose.petits.length;
   const debout = deuxCases && vertical;
   const visible = video && clip;
+  const incruste = enCamera && placeClip(vue.montage, { ids: invites.map((x) => x.id), clip: vue.aClip, defile: !!vue.defile, bande: !!vue.bande });
   const mention = vue.direct && vue.mention !== 'Aucune' ? vue.mention : null;
-  useEffect(() => { lecteur.current?.montrer(visible ? ecran.current : null); }, [visible]);
+  useEffect(() => { lecteur.current?.montrer(video ? ecran.current : null); }, [video]);
   useEffect(() => { if (lecteur.current) lecteur.current.volume = volume / 100; }, [volume]);
 
   // Commandes du téléphone verrouillé et du casque.
@@ -173,15 +175,17 @@ export default function Ecoute({ lang }) {
             </label>
           </div>
           <div className="ecoute-cadre" data-format={debout ? 'vertical' : 'tv'} data-image={visible || carton || enCamera ? 'oui' : 'non'}>
-            <div ref={ecran} style={{ position: 'absolute', inset: 0 }} />
+            {incruste && !video && <video ref={(el) => { if (lecteur.current) lecteur.current.miroir = el; }} className="clip-place" muted playsInline aria-label="Clip du titre en cours" data-petit={incruste.petit ? 'oui' : 'non'} data-cadre={incruste.cadre} style={{ ...incruste.style, objectFit: 'contain' }} />}
+            <div ref={ecran} className="clip-place" data-petit={incruste?.petit ? 'oui' : 'non'} data-cadre={incruste?.cadre || 'Aucun'} style={{ ...(incruste ? incruste.style : { position: 'absolute', inset: 0 }), visibility: video && (visible || incruste) ? 'visible' : 'hidden' }} />
             {enCamera && (
               <Plateau
                 montage={vue.montage}
                 defile={vue.defile}
                 vertical={debout}
-                nomInvite={vue.invite?.nom || 'Invité'}
+                bande={vue.bande}
+                clip={vue.aClip}
                 camera={camera && <CameraDirecte piste={camera} />}
-                invite={deLInvite && <CameraDirecte piste={deLInvite} nom={`Caméra de ${vue.invite.nom}`} />}
+                invites={invites.map((x) => ({ ...x, image: images[x.id] && <CameraDirecte piste={images[x.id]} nom={`Caméra de ${x.nom}`} /> }))}
               />
             )}
             {enCamera && <Habillage bande={vue.bande} defile={vue.defile} mention={mention} logo={vue.logo} />}

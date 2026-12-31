@@ -1,7 +1,7 @@
 // Enregistre l'émission dans le navigateur : la même image et le même son que le public.
 // Rien ne passe par un serveur ; les fichiers vont dans les téléchargements de l'animateur.
 import { Lecteur, appareilApple } from './lecteur';
-import { imagePublique, situer } from './programme';
+import { geometrie, imagePublique, situer } from './programme';
 
 const L = 1280, H = 720;
 const VIDEO = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'];
@@ -31,7 +31,7 @@ export class Enregistreur {
     this.lecteur.montrer(document.createElement('div'));
     this.lecteur.demarrer();
     this.camera = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
-    this.cameraInvite = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
+    this.invites = new Map(); // identité -> { video, image, son, gain, source }
     this.dessiner();
     const son = this.lecteur.bus.stream.getAudioTracks()[0];
     const image = this.toile.captureStream(25).getVideoTracks()[0];
@@ -61,8 +61,7 @@ export class Enregistreur {
     this.pistes.forEach((p) => p.stop());
     this.voix?.disconnect();
     this.camera.srcObject = null;
-    this.cameraInvite.srcObject = null;
-    this.sonInvite?.disconnect();
+    this.suivreInvites([], []);
     this.lecteur.detruire();
     return { sec, video, audio };
   }
@@ -92,20 +91,16 @@ export class Enregistreur {
       this.camera.srcObject = d.camera || null;
       if (d.camera) this.camera.play().catch(() => {});
     }
-    this.suivreInvite(d.invite, p.invite);
+    this.suivreInvites(d.invites, p.invites || []);
     const ici = situer(p, this.maintenant());
     const vue = imagePublique(p, ici?.titres[0]);
     c.globalAlpha = 1;
     c.fillStyle = '#030304';
     c.fillRect(0, 0, L, H);
     if (vue === 'Écran') this.carton(p.ecran, p.logo);
-    else if (vue === 'Caméra') this.plateau(p);
+    else if (vue === 'Caméra') this.plateau(p, !!ici?.titres[0]?.mime?.startsWith('video/'));
     else if (vue === 'Clip') {
-      for (const x of this.lecteur.pistes) {
-        c.globalAlpha = Number(x.el.style.opacity) || 0;
-        if (x.cle && c.globalAlpha) this.poser(x.el, false);
-      }
-      c.globalAlpha = 1;
+      this.clip();
     } else this.onde();
     if (vue === 'Caméra' && p.bande?.haut) { c.save(); if (p.defile) c.translate(0, -77); this.bande(p.bande); c.restore(); }
     if (vue !== 'Onde' && p.defile) this.ligne(p.defile);
@@ -120,58 +115,73 @@ export class Enregistreur {
     this.c.drawImage(el, x + (large - l * k) / 2, y + (haut - h * k) / 2, l * k, h * k);
   }
 
-  suivreInvite(invite, regle) {
-    const { ctx, bus } = this.lecteur;
-    if ((invite?.son || null) !== this.pisteInvite) {
-      this.sonInvite?.disconnect();
-      this.sonInvite = null;
-      this.pisteInvite = invite?.son || null;
-      if (this.pisteInvite) {
-        this.gainInvite ||= ctx.createGain();
-        this.gainInvite.connect(bus);
-        this.sonInvite = ctx.createMediaStreamSource(new MediaStream([this.pisteInvite]));
-        this.sonInvite.connect(this.gainInvite);
-      }
+  clip(...place) {
+    const { c } = this;
+    for (const x of this.lecteur.pistes) {
+      c.globalAlpha = Number(x.el.style.opacity) || 0;
+      if (x.cle && c.globalAlpha) this.poser(x.el, false, ...place);
     }
-    this.gainInvite?.gain.setTargetAtTime(regle?.micro ? regle.volume / 100 : 0, ctx.currentTime, 0.02);
-    if ((invite?.image || null) !== this.imageInvite) {
-      this.imageInvite = invite?.image || null;
-      this.cameraInvite.srcObject = this.imageInvite && new MediaStream([this.imageInvite]);
-      if (this.imageInvite) this.cameraInvite.play().catch(() => {});
+    c.globalAlpha = 1;
+  }
+
+  // `presents` : invités connectés avec leurs pistes ; `regles` : ceux que la régie a mis à l'antenne.
+  suivreInvites(presents, regles) {
+    const { ctx, bus } = this.lecteur;
+    for (const [id, i] of this.invites) if (!regles.some((r) => r.id === id)) { i.source?.disconnect(); i.gain.disconnect(); i.video.srcObject = null; this.invites.delete(id); }
+    for (const r of regles) {
+      let i = this.invites.get(r.id);
+      if (!i) {
+        i = { video: Object.assign(document.createElement('video'), { muted: true, playsInline: true }), gain: ctx.createGain(), son: null, image: null };
+        i.gain.connect(bus);
+        this.invites.set(r.id, i);
+      }
+      const la = presents.find((x) => x.id === r.id);
+      if ((la?.son || null) !== i.son) {
+        i.source?.disconnect();
+        i.son = la?.son || null;
+        i.source = i.son && ctx.createMediaStreamSource(new MediaStream([i.son]));
+        i.source?.connect(i.gain);
+      }
+      i.gain.gain.setTargetAtTime(r.micro ? r.volume / 100 : 0, ctx.currentTime, 0.02);
+      if ((la?.image || null) !== i.image) {
+        i.image = la?.image || null;
+        i.video.srcObject = i.image && new MediaStream([i.image]);
+        if (i.image) i.video.play().catch(() => {});
+      }
     }
   }
 
   fond(couleur) { return { Noir: '#030304', Bleu: '#0D069B' }[couleur] || this.jaune(0, 0, L, H); }
 
-  plateau(p) {
-    const { c } = this, m = p.montage;
-    if (!m) return this.poser(this.camera, true);
-    const cadre = m.cadre !== 'Aucun', deux = m.type === 'Duo' || m.type === 'Texte';
-    if (cadre) { c.fillStyle = this.fond(m.couleur); c.fillRect(0, 0, L, H); }
-    const bas = p.defile ? 77 : 0, marge = cadre ? 38 : 0, y = cadre ? 95 : 0, h = cadre ? H - 95 - 38 - bas * 0.95 : H, entre = cadre ? 31 : 5;
-    const l = deux ? (L - marge * 2 - entre) / 2 : L - marge * 2;
-    const cases = { Seul: ['moi'], Texte: ['moi', 'texte'], Duo: ['moi', 'invite'], Invité: ['invite'] }[m.type];
-    cases.forEach((quoi, i) => {
-      const x = marge + i * (l + entre);
+  plateau(p, clip) {
+    const { c } = this, m = p.montage, invites = p.invites || [];
+    const { cases } = geometrie(m, { ids: invites.map((x) => x.id), clip, defile: !!p.defile, bande: !!p.bande });
+    if (cases[0].cadre) { c.fillStyle = this.fond(m.couleur); c.fillRect(0, 0, L, H); }
+    const seul = !cases.some((k) => k.quoi.startsWith('invite-'));
+    for (const k of cases) {
+      const [x, y, l, h] = [k.x, k.y, k.w, k.h].map((v) => (v * L) / 100);
+      const rond = k.petit ? 18 : k.cadre ? 30 : 0;
       c.save();
-      c.beginPath(); c.roundRect(x, y, l, h, cadre ? 30 : 0); c.clip();
-      c.fillStyle = '#1B1C25'; c.fillRect(x, y, l, h);
-      if (quoi === 'texte') this.caseTexte(m, x, y, l, h);
-      else this.poser(quoi === 'moi' ? this.camera : this.cameraInvite, true, x, y, l, h);
-      const nom = quoi === 'invite' ? p.invite?.nom : m.type === 'Duo' ? m.nom : '';
+      c.beginPath(); c.roundRect(x, y, l, h, rond); c.clip();
+      c.fillStyle = k.quoi === 'clip' ? '#030304' : '#1B1C25'; c.fillRect(x, y, l, h);
+      if (k.quoi === 'texte') this.caseTexte(m, x, y, l, h);
+      else if (k.quoi === 'clip') this.clip(x, y, l, h);
+      else { const v = k.quoi === 'moi' ? this.camera : this.invites.get(k.quoi)?.video; if (v) this.poser(v, true, x, y, l, h); }
+      const nom = k.quoi === 'moi' ? (seul && m?.type !== 'Duo' ? '' : m?.nom) : invites.find((i) => i.id === k.quoi)?.nom;
       if (nom) {
-        c.font = `800 35px ${POLICE}`;
-        const w = Math.min(l - 70, c.measureText(nom).width), yn = y + h - 78 - (cadre ? 0 : bas);
-        c.fillStyle = this.jaune(x + 22, yn, w + 46, 56);
-        c.beginPath(); c.roundRect(x + 22, yn, w + 46, 56, 8); c.fill();
-        this.ecrire(nom, x + 45, yn + 30, 35, '800', l - 70, '#030304');
+        const t = (k.nom * L) / 100, d = t * 0.63;
+        c.font = `800 ${t}px ${POLICE}`;
+        const w = Math.min(l - d * 4, c.measureText(nom).width), yn = y + h - t * 1.6 - d - (k.bas ? 77 : 0);
+        c.fillStyle = this.jaune(x + d, yn, w + d * 2, t * 1.6);
+        c.beginPath(); c.roundRect(x + d, yn, w + d * 2, t * 1.6, 8); c.fill();
+        this.ecrire(nom, x + d * 2, yn + t * 0.85, t, '800', l - d * 4, '#030304');
       }
       c.restore();
-      if (cadre) {
-        c.strokeStyle = m.cadre === 'Jaune' && m.couleur === 'Jaune' ? '#030304' : { Jaune: '#FCC817', Blanc: '#FFFFFF', Rouge: '#E30613' }[m.cadre];
-        c.lineWidth = 9; c.beginPath(); c.roundRect(x, y, l, h, 30); c.stroke();
+      if (k.cadre) {
+        c.strokeStyle = m.cadre === 'Jaune' && m.couleur === 'Jaune' && !k.petit ? '#030304' : { Jaune: '#FCC817', Blanc: '#FFFFFF', Rouge: '#E30613' }[m.cadre];
+        c.lineWidth = k.petit ? 7 : 9; c.beginPath(); c.roundRect(x, y, l, h, rond); c.stroke();
       }
-    });
+    }
   }
 
   caseTexte(m, x, y, l, h) {

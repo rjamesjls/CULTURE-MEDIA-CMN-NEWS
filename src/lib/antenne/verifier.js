@@ -1,5 +1,5 @@
 // Contrôle de ce que la régie envoie avant de l'enregistrer : rien d'inattendu n'entre en base.
-import { programmeVide, dureeNette } from './programme';
+import { INVITES_MAX, programmeVide, dureeNette } from './programme';
 
 const nombre = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 const texte = (v, max) => String(v ?? '').slice(0, max);
@@ -55,15 +55,18 @@ export function verifierProgramme(d, connus) {
     ? { titre: texte(d.ecran.titre, 60), texte: texte(d.ecran.texte, 120), couleur: ['Jaune', 'Noir', 'Bleu'].includes(d.ecran.couleur) ? d.ecran.couleur : 'Jaune' }
     : null;
   const couleur = (c) => (['Jaune', 'Noir', 'Bleu'].includes(c) ? c : 'Jaune');
+  const parmi = (x, liste) => (liste.includes(x) ? x : liste[0]);
   const m = d.montage;
-  const montage = m && ['Seul', 'Texte', 'Duo', 'Invité'].includes(m.type)
-    ? { type: m.type, titre: texte(m.titre, 60), texte: texte(m.texte, 400), couleur: couleur(m.couleur), nom: texte(m.nom, 40), cadre: ['Jaune', 'Blanc', 'Rouge'].includes(m.cadre) ? m.cadre : 'Aucun' }
+  const montage = m && ['Seul', 'Texte', 'Duo', 'Invité', 'Incrust'].includes(m.type)
+    ? { type: m.type, titre: texte(m.titre, 60), texte: texte(m.texte, 400), couleur: couleur(m.couleur), nom: texte(m.nom, 40), cadre: ['Jaune', 'Blanc', 'Rouge'].includes(m.cadre) ? m.cadre : 'Aucun',
+      ...(m.type === 'Incrust' ? { grand: parmi(m.grand, ['Moi', 'Invités', 'Clip']), petit: parmi(m.petit, ['Moi', 'Invités', 'Ensemble', 'Clip']), coin: parmi(m.coin, ['Bas droite', 'Bas gauche', 'Haut droite', 'Haut gauche']), taille: parmi(m.taille, ['Moyen', 'Petit', 'Grand']) } : {}) }
     : null;
-  const invite = d.direct && d.invite && /^invite-[\w-]{36}$/.test(d.invite.id)
-    ? { id: d.invite.id, nom: texte(d.invite.nom, 40), micro: d.invite.micro !== false, volume: nombre(d.invite.volume, 0, 100) ? d.invite.volume : 100 }
-    : null;
+  const vus = new Set();
+  const invites = (d.direct && Array.isArray(d.invites) ? d.invites : [])
+    .filter((i) => /^invite-[\w-]{36}$/.test(i?.id) && !vus.has(i.id) && vus.add(i.id)).slice(0, INVITES_MAX)
+    .map((i) => ({ id: i.id, nom: texte(i.nom, 40), micro: i.micro !== false, volume: nombre(i.volume, 0, 100) ? i.volume : 100 }));
   return {
-    titres, trDef, jingles, bande, ecran, montage, invite,
+    titres, trDef, jingles, bande, ecran, montage, invites,
     defile: texte(d.defile, 400).trim(),
     debut: nombre(d.debut, 0, 1e14) ? Math.round(d.debut) : 0,
     pause: nombre(d.pause, 0, 1e14) ? Math.round(d.pause) : 0,

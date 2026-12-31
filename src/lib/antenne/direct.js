@@ -305,9 +305,14 @@ export class Participation {
     const { Room, RoomEvent, Track } = await import('livekit-client');
     this.identite = identite;
     const salle = (this.salle = new Room({ adaptiveStream: true, dynacast: true }));
-    const hote = (x) => x?.identity === 'studio-antenne';
-    salle.on(RoomEvent.TrackSubscribed, (p, pub, x) => { if (hote(x)) { if (p.kind === 'audio') this.surVoix(new MediaStream([p.mediaStreamTrack])); else this.surImage(p); } });
-    salle.on(RoomEvent.TrackUnsubscribed, (p, pub, x) => { if (hote(x)) { if (p.kind === 'audio') this.surVoix(null); else this.surImage(null); } });
+    // L'animateur, et les autres invités une fois à l'antenne.
+    const suivre = (la) => (p, pub, x) => {
+      const nom = x.identity === 'studio-antenne' ? '' : x.name || 'Invité';
+      if (p.kind === 'audio') this.surVoix(la ? new MediaStream([p.mediaStreamTrack]) : null, x.identity);
+      else this.surImage(la ? { piste: p, nom } : null, x.identity);
+    };
+    salle.on(RoomEvent.TrackSubscribed, suivre(true));
+    salle.on(RoomEvent.TrackUnsubscribed, suivre(false));
     salle.on(RoomEvent.ParticipantConnected, () => this.appliquer());
     salle.on(RoomEvent.Reconnecting, () => this.surEtat('connexion'));
     salle.on(RoomEvent.Reconnected, () => { this.appliquer(); this.surEtat('dedans'); });
@@ -327,8 +332,9 @@ export class Participation {
   }
 
   // Ce que la régie a décidé pour cet invité.
-  suivre(invite) {
-    const antenne = invite?.id === this.identite && !!this.identite;
+  suivre(invites) {
+    const invite = invites?.find((x) => x.id === this.identite);
+    const antenne = !!invite;
     if (antenne !== this.antenne) { this.antenne = antenne; this.appliquer(); }
     const permis = !antenne || invite.micro;
     if (permis !== this.permis) { this.permis = permis; this.reglerMicro(); }

@@ -175,6 +175,8 @@ export default function VueRegieTelephone({ v }) {
                   aria-label="Preview"
                   role="group"
                   style={{
+                    isolation: 'isolate',
+                    containerType: 'inline-size',
                     position: 'relative',
                     boxSizing: 'border-box',
                     aspectRatio: '16 / 9',
@@ -188,9 +190,10 @@ export default function VueRegieTelephone({ v }) {
                     <Plateau
                       montage={v.pMontage}
                       defile={v.pDefileT}
-                      nomInvite={v.nInvite}
+                      bande={v.pBandeO}
+                      clip={v.pClipOk}
                       camera={<Camera flux={v.flux} />}
-                      invite={v.fInvite && <Camera flux={v.fInvite} nom="Invité" />}
+                      invites={v.pInvites.map((x) => ({ ...x, image: x.flux && <Camera flux={x.flux} nom={x.nom} /> }))}
                     />
                   )}
                   <Habillage bande={v.pBandeO} defile={v.pDefileT} />
@@ -238,58 +241,67 @@ export default function VueRegieTelephone({ v }) {
                       </div>
                     </>
                   )}
-                  {v.pExemple && (
-                    <>
-                      <svg
-                        role="img"
-                        aria-label="Image d’exemple du clip"
-                        viewBox="0 0 320 180"
-                        preserveAspectRatio="xMidYMid slice"
-                        style={{ display: 'block', width: '100%', height: '100%' }}
-                      >
-                        <rect width="320" height="180" fill="#0D069B" />
-                        <g className="fa" style={{ transformOrigin: '70px -10px', animationPlayState: v.pMarche }}>
-                          <path d="M70 -10L20 190H120Z" fill="#FCC817" opacity="0.55" />
-                        </g>
-                        <g className="fa fa2" style={{ transformOrigin: '250px -10px', animationPlayState: v.pMarche }}>
-                          <path d="M250 -10L200 190H300Z" fill="#FFFFFF" opacity="0.4" />
-                        </g>
-                        <circle cx="160" cy="92" r="54" fill="#E30613" />
-                        <g className="sa" style={{ animationPlayState: v.pMarche }} fill="#030304">
-                          <circle cx="160" cy="68" r="17" />
-                          <path d="M132 150C132 104 142 90 160 90C178 90 188 104 188 150Z" />
-                          <path d="M178 100L198 78L190 70" fill="none" stroke="#030304" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-                        </g>
-                        <g className="sa sa2" style={{ animationPlayState: v.pMarche }} fill="#030304">
-                          <circle cx="6" cy="176" r="15" />
-                          <circle cx="30" cy="173" r="15" />
-                          <circle cx="54" cy="170" r="15" />
-                          <circle cx="78" cy="176" r="15" />
-                          <circle cx="102" cy="173" r="15" />
-                          <circle cx="126" cy="170" r="15" />
-                          <circle cx="150" cy="176" r="15" />
-                          <circle cx="174" cy="173" r="15" />
-                          <circle cx="198" cy="170" r="15" />
-                          <circle cx="222" cy="176" r="15" />
-                          <circle cx="246" cy="173" r="15" />
-                          <circle cx="270" cy="170" r="15" />
-                          <circle cx="294" cy="176" r="15" />
-                          <circle cx="318" cy="173" r="15" />
-                        </g>
-                      </svg>
-                    </>
-                  )}
-                  {v.pReelle && (
-                    <>
-                      <video
-                        ref={v.pRef}
-                        src={v.pUrl}
-                        muted
-                        playsInline
-                        aria-label="Vidéo du titre"
-                        style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
-                      ></video>
-                    </>
+                  {(v.pExemple || v.pReelle) && (
+                    <div
+                      className="clip-place"
+                      data-petit={v.pPlace?.petit ? 'oui' : 'non'}
+                      data-cadre={v.pPlace?.cadre || 'Aucun'}
+                      style={v.pPlace?.style || { position: 'absolute', inset: 0 }}
+                    >
+                      {v.pExemple && (
+                        <>
+                          <svg
+                            role="img"
+                            aria-label="Image d’exemple du clip"
+                            viewBox="0 0 320 180"
+                            preserveAspectRatio="xMidYMid slice"
+                            style={{ display: 'block', width: '100%', height: '100%' }}
+                          >
+                            <rect width="320" height="180" fill="#0D069B" />
+                            <g className="fa" style={{ transformOrigin: '70px -10px', animationPlayState: v.pMarche }}>
+                              <path d="M70 -10L20 190H120Z" fill="#FCC817" opacity="0.55" />
+                            </g>
+                            <g className="fa fa2" style={{ transformOrigin: '250px -10px', animationPlayState: v.pMarche }}>
+                              <path d="M250 -10L200 190H300Z" fill="#FFFFFF" opacity="0.4" />
+                            </g>
+                            <circle cx="160" cy="92" r="54" fill="#E30613" />
+                            <g className="sa" style={{ animationPlayState: v.pMarche }} fill="#030304">
+                              <circle cx="160" cy="68" r="17" />
+                              <path d="M132 150C132 104 142 90 160 90C178 90 188 104 188 150Z" />
+                              <path d="M178 100L198 78L190 70" fill="none" stroke="#030304" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+                            </g>
+                            <g className="sa sa2" style={{ animationPlayState: v.pMarche }} fill="#030304">
+                              <circle cx="6" cy="176" r="15" />
+                              <circle cx="30" cy="173" r="15" />
+                              <circle cx="54" cy="170" r="15" />
+                              <circle cx="78" cy="176" r="15" />
+                              <circle cx="102" cy="173" r="15" />
+                              <circle cx="126" cy="170" r="15" />
+                              <circle cx="150" cy="176" r="15" />
+                              <circle cx="174" cy="173" r="15" />
+                              <circle cx="198" cy="170" r="15" />
+                              <circle cx="222" cy="176" r="15" />
+                              <circle cx="246" cy="173" r="15" />
+                              <circle cx="270" cy="170" r="15" />
+                              <circle cx="294" cy="176" r="15" />
+                              <circle cx="318" cy="173" r="15" />
+                            </g>
+                          </svg>
+                        </>
+                      )}
+                      {v.pReelle && (
+                        <>
+                          <video
+                            ref={v.pRef}
+                            src={v.pUrl}
+                            muted
+                            playsInline
+                            aria-label="Vidéo du titre"
+                            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
+                          ></video>
+                        </>
+                      )}
+                    </div>
                   )}
                   {v.pLogoBlanc && (
                     <>
@@ -345,6 +357,8 @@ export default function VueRegieTelephone({ v }) {
                   aria-label="À l’antenne"
                   role="group"
                   style={{
+                    isolation: 'isolate',
+                    containerType: 'inline-size',
                     position: 'relative',
                     boxSizing: 'border-box',
                     aspectRatio: '16 / 9',
@@ -358,9 +372,10 @@ export default function VueRegieTelephone({ v }) {
                     <Plateau
                       montage={v.aMontage}
                       defile={v.aDefileT}
-                      nomInvite={v.aNInvite}
+                      bande={v.aBandeO}
+                      clip={v.aClipOk}
                       camera={<Camera flux={v.flux} />}
-                      invite={v.aFInvite && <Camera flux={v.aFInvite} nom="Invité" />}
+                      invites={v.aInvites.map((x) => ({ ...x, image: x.flux && <Camera flux={x.flux} nom={x.nom} /> }))}
                     />
                   )}
                   <Habillage bande={v.aBandeO} defile={v.aDefileT} />
@@ -408,58 +423,67 @@ export default function VueRegieTelephone({ v }) {
                       </div>
                     </>
                   )}
-                  {v.aExemple && (
-                    <>
-                      <svg
-                        role="img"
-                        aria-label="Image d’exemple du clip"
-                        viewBox="0 0 320 180"
-                        preserveAspectRatio="xMidYMid slice"
-                        style={{ display: 'block', width: '100%', height: '100%' }}
-                      >
-                        <rect width="320" height="180" fill="#0D069B" />
-                        <g className="fa" style={{ transformOrigin: '70px -10px', animationPlayState: v.aMarche }}>
-                          <path d="M70 -10L20 190H120Z" fill="#FCC817" opacity="0.55" />
-                        </g>
-                        <g className="fa fa2" style={{ transformOrigin: '250px -10px', animationPlayState: v.aMarche }}>
-                          <path d="M250 -10L200 190H300Z" fill="#FFFFFF" opacity="0.4" />
-                        </g>
-                        <circle cx="160" cy="92" r="54" fill="#E30613" />
-                        <g className="sa" style={{ animationPlayState: v.aMarche }} fill="#030304">
-                          <circle cx="160" cy="68" r="17" />
-                          <path d="M132 150C132 104 142 90 160 90C178 90 188 104 188 150Z" />
-                          <path d="M178 100L198 78L190 70" fill="none" stroke="#030304" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-                        </g>
-                        <g className="sa sa2" style={{ animationPlayState: v.aMarche }} fill="#030304">
-                          <circle cx="6" cy="176" r="15" />
-                          <circle cx="30" cy="173" r="15" />
-                          <circle cx="54" cy="170" r="15" />
-                          <circle cx="78" cy="176" r="15" />
-                          <circle cx="102" cy="173" r="15" />
-                          <circle cx="126" cy="170" r="15" />
-                          <circle cx="150" cy="176" r="15" />
-                          <circle cx="174" cy="173" r="15" />
-                          <circle cx="198" cy="170" r="15" />
-                          <circle cx="222" cy="176" r="15" />
-                          <circle cx="246" cy="173" r="15" />
-                          <circle cx="270" cy="170" r="15" />
-                          <circle cx="294" cy="176" r="15" />
-                          <circle cx="318" cy="173" r="15" />
-                        </g>
-                      </svg>
-                    </>
-                  )}
-                  {v.aReelle && (
-                    <>
-                      <video
-                        ref={v.aRef}
-                        src={v.aUrl}
-                        muted
-                        playsInline
-                        aria-label="Vidéo du titre"
-                        style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
-                      ></video>
-                    </>
+                  {(v.aExemple || v.aReelle) && (
+                    <div
+                      className="clip-place"
+                      data-petit={v.aPlace?.petit ? 'oui' : 'non'}
+                      data-cadre={v.aPlace?.cadre || 'Aucun'}
+                      style={v.aPlace?.style || { position: 'absolute', inset: 0 }}
+                    >
+                      {v.aExemple && (
+                        <>
+                          <svg
+                            role="img"
+                            aria-label="Image d’exemple du clip"
+                            viewBox="0 0 320 180"
+                            preserveAspectRatio="xMidYMid slice"
+                            style={{ display: 'block', width: '100%', height: '100%' }}
+                          >
+                            <rect width="320" height="180" fill="#0D069B" />
+                            <g className="fa" style={{ transformOrigin: '70px -10px', animationPlayState: v.aMarche }}>
+                              <path d="M70 -10L20 190H120Z" fill="#FCC817" opacity="0.55" />
+                            </g>
+                            <g className="fa fa2" style={{ transformOrigin: '250px -10px', animationPlayState: v.aMarche }}>
+                              <path d="M250 -10L200 190H300Z" fill="#FFFFFF" opacity="0.4" />
+                            </g>
+                            <circle cx="160" cy="92" r="54" fill="#E30613" />
+                            <g className="sa" style={{ animationPlayState: v.aMarche }} fill="#030304">
+                              <circle cx="160" cy="68" r="17" />
+                              <path d="M132 150C132 104 142 90 160 90C178 90 188 104 188 150Z" />
+                              <path d="M178 100L198 78L190 70" fill="none" stroke="#030304" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+                            </g>
+                            <g className="sa sa2" style={{ animationPlayState: v.aMarche }} fill="#030304">
+                              <circle cx="6" cy="176" r="15" />
+                              <circle cx="30" cy="173" r="15" />
+                              <circle cx="54" cy="170" r="15" />
+                              <circle cx="78" cy="176" r="15" />
+                              <circle cx="102" cy="173" r="15" />
+                              <circle cx="126" cy="170" r="15" />
+                              <circle cx="150" cy="176" r="15" />
+                              <circle cx="174" cy="173" r="15" />
+                              <circle cx="198" cy="170" r="15" />
+                              <circle cx="222" cy="176" r="15" />
+                              <circle cx="246" cy="173" r="15" />
+                              <circle cx="270" cy="170" r="15" />
+                              <circle cx="294" cy="176" r="15" />
+                              <circle cx="318" cy="173" r="15" />
+                            </g>
+                          </svg>
+                        </>
+                      )}
+                      {v.aReelle && (
+                        <>
+                          <video
+                            ref={v.aRef}
+                            src={v.aUrl}
+                            muted
+                            playsInline
+                            aria-label="Vidéo du titre"
+                            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
+                          ></video>
+                        </>
+                      )}
+                    </div>
                   )}
                   {v.aMention && (
                     <>
@@ -749,6 +773,12 @@ export default function VueRegieTelephone({ v }) {
                   </span>
                 </button>
                 <MicrosInvites v={v} />
+                {v.inverser && (
+                  <button type="button" className="micro-invite" data-inverser="" onClick={v.inverser}>
+                    <span>Image dans l’image</span>
+                    <b>Inverser</b>
+                  </button>
+                )}
               </>
             )}
             {v.regB && (

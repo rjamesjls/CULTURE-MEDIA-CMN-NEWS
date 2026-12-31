@@ -5,42 +5,68 @@ import { api } from '@/lib/afoluku-radio/audio';
 import { Participation } from '@/lib/antenne/direct';
 import { Suivi } from '@/lib/antenne/suivi';
 
-const REFUS = { NotAllowedError: 'Autorise la caméra et le micro dans ton navigateur, puis réessaie.', NotFoundError: 'Je ne trouve pas de caméra ou de micro sur cet appareil.', NotReadableError: 'Une autre application utilise déjà ta caméra ou ton micro. Ferme-la, puis réessaie.' };
+const REFUS = {
+  NotAllowedError: 'Autorise la caméra et le micro dans ton navigateur, puis réessaie.',
+  NotFoundError: 'Je ne trouve pas de caméra ou de micro sur cet appareil.',
+  NotReadableError: 'Une autre application utilise déjà ta caméra ou ton micro. Ferme-la, puis réessaie.',
+};
+
+function Image({ piste }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    piste.attach(el);
+    return () => {
+      piste.detach(el);
+    };
+  }, [piste]);
+  return <video ref={ref} autoPlay muted playsInline />;
+}
 
 const jamais = () => () => {};
 
 export default function Appel({ code }) {
   // Avant la fin du chargement, le formulaire recharge la page et perd l'invitation : le bouton attend.
-  const pret = useSyncExternalStore(jamais, () => true, () => false);
+  const pret = useSyncExternalStore(
+    jamais,
+    () => true,
+    () => false,
+  );
   const [nom, setNom] = useState('');
   const [etape, setEtape] = useState('nom'); // nom, attente, dedans, connexion, fini
   const [erreur, setErreur] = useState('');
   const [antenne, setAntenne] = useState(false);
   const [micro, setMicro] = useState(true);
   const [permis, setPermis] = useState(true); // faux : la régie a coupé ce micro
-  const [image, setImage] = useState(null);
+  const [images, setImages] = useState({}); // identité -> { piste, nom }
   const flux = useRef(null);
   const appel = useRef(null);
   const suivi = useRef(null);
   const moi = useRef(null);
-  const lui = useRef(null);
-  const son = useRef(null);
+  const sons = useRef(new Map());
+  const son = useRef(null); // débloque le son pendant le clic
   const essai = useRef(0);
 
-  useEffect(() => () => {
-    essai.current += 1;
-    clearTimeout(suivi.current?.relance);
-    suivi.current?.arreter();
-    appel.current?.sortir();
-    flux.current?.getTracks().forEach((t) => t.stop());
-  }, []);
   useEffect(() => {
-    if (!image) return;
-    const el = lui.current;
-    image.attach(el);
-    return () => { image.detach(el); };
-  }, [image]);
+    const tous = sons.current;
+    return () => {
+      essai.current += 1;
+      clearTimeout(suivi.current?.relance);
+      suivi.current?.arreter();
+      appel.current?.sortir();
+      flux.current?.getTracks().forEach((t) => t.stop());
+      tous.forEach((el) => {
+        el.srcObject = null;
+      });
+    };
+  }, []);
 
+  const taire = () => {
+    sons.current.forEach((el) => {
+      el.srcObject = null;
+    });
+    sons.current.clear();
+  };
   const finir = (message = '') => {
     essai.current += 1;
     clearTimeout(suivi.current?.relance);
@@ -51,7 +77,8 @@ export default function Appel({ code }) {
     flux.current?.getTracks().forEach((t) => t.stop());
     flux.current = null;
     setAntenne(false);
-    setImage(null);
+    taire();
+    setImages({});
     setErreur(message);
     setEtape(message ? 'nom' : 'fini');
   };
@@ -61,12 +88,30 @@ export default function Appel({ code }) {
       const acces = await api('/api/antenne/direct', 'POST', { action: 'inviter', code, nom: nom.trim() });
       if (essai.current !== n) return;
       const p = (appel.current = new Participation({
-        surEtat: (e) => { if (appel.current !== p) return; if (e === 'parti') finir(); else setEtape(e); },
-        surVoix: (v) => { son.current.srcObject = v; if (v) son.current.play().catch(() => {}); },
-        surImage: setImage,
+        surEtat: (e) => {
+          if (appel.current !== p) return;
+          if (e === 'parti') finir();
+          else setEtape(e);
+        },
+        surVoix: (v, id) => {
+          const el = sons.current.get(id) || (id === 'studio-antenne' ? son.current : Object.assign(document.createElement('audio'), { playsInline: true }));
+          sons.current.set(id, el);
+          el.srcObject = v;
+          if (v) el.play().catch(() => {});
+        },
+        surImage: (v, id) =>
+          setImages((x) => {
+            const y = { ...x };
+            if (v) y[id] = v;
+            else delete y[id];
+            return y;
+          }),
       }));
       const s = suivi.current;
-      const voir = () => { setAntenne(p.suivre(s.programme?.invite)); setPermis(p.permis); };
+      const voir = () => {
+        setAntenne(p.suivre(s.programme?.invites));
+        setPermis(p.permis);
+      };
       s.surChangement = voir;
       p.surNouveau = () => s.lire();
       s.demarrer();
@@ -74,7 +119,10 @@ export default function Appel({ code }) {
       voir();
     } catch (e) {
       if (essai.current !== n) return;
-      if (e.status === 425 || e.status === 409) { setEtape('attente'); suivi.current.relance = setTimeout(() => connecter(n), 4000); } else finir(e.status ? e.message : 'La connexion ne passe pas. Essaie en Wi-Fi ou en 4G, puis réessaie.');
+      if (e.status === 425 || e.status === 409) {
+        setEtape('attente');
+        suivi.current.relance = setTimeout(() => connecter(n), 4000);
+      } else finir(e.status ? e.message : 'La connexion ne passe pas. Essaie en Wi-Fi ou en 4G, puis réessaie.');
     }
   };
 
@@ -85,7 +133,10 @@ export default function Appel({ code }) {
     setEtape('connexion');
     son.current.play().catch(() => {});
     try {
-      flux.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
+      flux.current = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
     } catch (x) {
       setErreur(REFUS[x.name] || 'Ton navigateur n’ouvre pas la caméra. Ouvre ce lien dans Safari ou Chrome.');
       return setEtape('nom');
@@ -106,9 +157,16 @@ export default function Appel({ code }) {
         <>
           <h1>Tu es invité sur AFOLUKU Radio</h1>
           <p>Mets un casque ou des écouteurs si tu peux. Tu arrives d’abord en coulisses : le public ne te voit pas encore.</p>
-          {erreur && <p role="alert" className="appel-etat">{erreur}</p>}
+          {erreur && (
+            <p role="alert" className="appel-etat">
+              {erreur}
+            </p>
+          )}
           <form onSubmit={entrer}>
-            <label>Ton nom ou ton pseudo<input required maxLength={40} value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="nickname" /></label>
+            <label>
+              Ton nom ou ton pseudo
+              <input required maxLength={40} value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="nickname" />
+            </label>
             <button disabled={!pret}>{pret ? 'Rejoindre l’émission' : 'Chargement…'}</button>
           </form>
         </>
@@ -122,19 +180,59 @@ export default function Appel({ code }) {
       )}
       {dedans && (
         <p role="status" className="appel-etat" data-antenne={antenne ? 'oui' : 'non'}>
-          {antenne ? 'Tu es à l’antenne, le public te voit et t’entend.' : etape === 'attente' ? 'L’animateur n’est pas encore prêt. Reste ici, tu entreras tout seul.' : etape === 'connexion' ? 'Connexion…' : 'Tu es en coulisses. L’animateur te voit, pas le public.'}
+          {antenne
+            ? 'Tu es à l’antenne, le public te voit et t’entend.'
+            : etape === 'attente'
+              ? 'L’animateur n’est pas encore prêt. Reste ici, tu entreras tout seul.'
+              : etape === 'connexion'
+                ? 'Connexion…'
+                : 'Tu es en coulisses. L’animateur te voit, pas le public.'}
         </p>
       )}
       <div className="appel-videos" style={dedans ? undefined : { display: 'none' }}>
-        <div className="moi"><video ref={moi} autoPlay muted playsInline /><span>{nom}</span>{etape === 'dedans' && <i className="appel-micro" data-ouvert={micro && permis ? 'oui' : 'non'}><MicroIcone ouvert={micro && permis} taille={26} /></i>}</div>
-        <div>{image ? <video ref={lui} autoPlay muted playsInline /> : 'L’animateur n’a pas mis sa caméra'}<span>AFOLUKU Radio</span></div>
+        <div className="moi">
+          <video ref={moi} autoPlay muted playsInline />
+          <span>{nom}</span>
+          {etape === 'dedans' && (
+            <i className="appel-micro" data-ouvert={micro && permis ? 'oui' : 'non'}>
+              <MicroIcone ouvert={micro && permis} taille={26} />
+            </i>
+          )}
+        </div>
+        <div>
+          {images['studio-antenne'] ? <Image piste={images['studio-antenne'].piste} /> : 'L’animateur n’a pas mis sa caméra'}
+          <span>AFOLUKU Radio</span>
+        </div>
+        {Object.entries(images)
+          .filter(([id]) => id !== 'studio-antenne')
+          .map(([id, x]) => (
+            <div key={id}>
+              <Image piste={x.piste} />
+              <span>{x.nom}</span>
+            </div>
+          ))}
       </div>
-      {etape === 'dedans' && (!micro || !permis) && <p role="status">{permis ? 'Ton micro est coupé, personne ne t’entend.' : 'L’animateur a coupé ton micro. Il peut le rouvrir.'}</p>}
+      {etape === 'dedans' && (!micro || !permis) && (
+        <p role="status">{permis ? 'Ton micro est coupé, personne ne t’entend.' : 'L’animateur a coupé ton micro. Il peut le rouvrir.'}</p>
+      )}
       <audio ref={son} autoPlay playsInline />
       {dedans && (
         <div className="appel-boutons">
-          {etape === 'dedans' && <button aria-pressed={!micro} data-coupe={micro ? undefined : ''} onClick={() => { appel.current?.couper(micro); setMicro(!micro); }}><MicroIcone ouvert={micro} /> {micro ? 'Couper mon micro' : 'Rouvrir mon micro'}</button>}
-          <button data-rouge="" onClick={() => finir()}>Quitter</button>
+          {etape === 'dedans' && (
+            <button
+              aria-pressed={!micro}
+              data-coupe={micro ? undefined : ''}
+              onClick={() => {
+                appel.current?.couper(micro);
+                setMicro(!micro);
+              }}
+            >
+              <MicroIcone ouvert={micro} /> {micro ? 'Couper mon micro' : 'Rouvrir mon micro'}
+            </button>
+          )}
+          <button data-rouge="" onClick={() => finir()}>
+            Quitter
+          </button>
         </div>
       )}
     </main>

@@ -1,5 +1,6 @@
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { db, ApiError } from './server';
+import { INVITES_MAX } from '@/lib/antenne/programme';
 // Un espace ou un retour à la ligne copié avec la clé suffit à la rendre invalide.
 const reglage = (nom) => (process.env[nom] || '').trim();
 export function cameraConfigured() { return !!(reglage('LIVEKIT_URL') && reglage('LIVEKIT_API_KEY') && reglage('LIVEKIT_API_SECRET')); }
@@ -51,7 +52,7 @@ export async function jetonInvite(session, nom) {
     requireCameraConfig();
     const salle = `afoluku-${session}`;
     const presents = await serviceSalles().listParticipants(salle).catch(() => []);
-    if (presents.filter((p) => p.identity.startsWith('invite-')).length >= 3) throw new ApiError(409, 'Il y a déjà trois invités. Réessaie dans un instant.');
+    if (presents.filter((p) => p.identity.startsWith('invite-')).length >= INVITES_MAX) throw new ApiError(409, 'Il y a déjà quatre invités. Réessaie dans un instant.');
     const identite = `invite-${crypto.randomUUID()}`;
     const token = new AccessToken(reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { identity: identite, name: nom, ttl: '5m' });
     token.addGrant({ roomJoin: true, room: salle, canPublish: true, canSubscribe: true, canPublishData: false, canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE] });
