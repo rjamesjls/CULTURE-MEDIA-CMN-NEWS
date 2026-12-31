@@ -6,9 +6,10 @@ import { analyzeWaveform, fileMime } from '@/lib/afoluku-radio/track-media';
 import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
 import { programmeVide, situer } from '@/lib/antenne/programme';
 import { Lecteur } from '@/lib/antenne/lecteur';
+import { Emission, ouvrirCamera } from '@/lib/antenne/direct';
 
 // Ce qui reste à brancher. Tant que c'est faux, les commandes n'apparaissent pas dans la régie.
-export const PRET = { voix: false, camera: false, enregistrement: false, messages: false, reseaux: false };
+export const PRET = { voix: true, camera: true, enregistrement: false, messages: false, reseaux: false };
 
 const RIEN = {
   id: 'vide',
@@ -90,10 +91,14 @@ export default class RegieLogique extends Component {
     avis: '',
     envoi: '',
     tel: false,
-    vue: 'Musique',
+    vue: 'Antenne',
     reg: false,
     regB: false,
     monitor: false,
+    relais: '', // '' coupé, 'connexion', 'pret'
+    arrive: false, // le public a eu le temps de se connecter
+    flux: null, // image de la caméra
+    avantCam: true,
     retour: '',
     auditeurs: 0,
     direct: false,
@@ -290,14 +295,43 @@ export default class RegieLogique extends Component {
         if (retour !== this.state.retour) this.setState({ retour });
       },
     });
+    this.emission = new Emission({
+      surEtat: (relais) => this.setState({ relais }),
+      surCoupure: (ailleurs) => {
+        // Une autre régie a pris le direct : on s'efface. Sinon le réseau a lâché, on revient.
+        if (ailleurs) {
+          this.rendre();
+          return this.setState({ avis: 'Le direct a été repris sur un autre appareil.' });
+        }
+        this.setState({ relais: 'connexion' });
+        this.retour = setTimeout(() => this.state.direct && this.ouvrirDirect(), 1500);
+      },
+    });
     this.dessiner();
     this.charger();
     this.tic = setInterval(() => this.horloge(), 250);
     this.vie = setInterval(() => this.signeDeVie(), 10000);
     this.avantDepart = (e) => {
-      if (this.aPublier) e.preventDefault();
+      if (this.aPublier || this.state.direct) e.preventDefault();
     };
     addEventListener('beforeunload', this.avantDepart);
+    // Barre d'espace : parler, où que soit le curseur, sauf dans un champ de texte.
+    this.espace = (e) => {
+      if (e.code !== 'Space' || !this.state.pret || this.state.occupee) return;
+      if (
+        e.target.isContentEditable ||
+        /^(TEXTAREA|SELECT)$/.test(e.target.tagName) ||
+        (e.target.tagName === 'INPUT' && !/^(range|checkbox)$/.test(e.target.type))
+      )
+        return;
+      e.preventDefault();
+      if (e.type === 'keyup') this.lacher(false);
+      else if (!e.repeat) this.prendre();
+    };
+    this.lacheTout = () => this.lacher(true);
+    addEventListener('keydown', this.espace);
+    addEventListener('keyup', this.espace);
+    addEventListener('blur', this.lacheTout);
   }
   maintenant = () => Date.now() + this.decalage;
   decalage = 0;
@@ -329,6 +363,96 @@ export default class RegieLogique extends Component {
     }
     if (DIFFUSE.some(change) || MEMO.some(change)) this.publier();
     if (change('lecture') && this.state.lecture && !this.retourCoupe) this.ouvrirRetour();
+    if (change('occupee') && this.state.occupee && this.state.direct) return this.rendre();
+    if (change('direct')) {
+      if (this.state.direct) this.ouvrirDirect();
+      else this.fermerDirect();
+    }
+    if (change('parle')) this.emission.parler(this.state.parle);
+    if (change('v')) this.emission.regler(this.state.v[0] / 100);
+    if (['prev', 'camera', 'direct', 'video', 'ecran', 'avantCam', 'flux'].some(change)) this.suivreCamera();
+  }
+
+  // ---- Direct : le micro, puis la caméra
+  async ouvrirDirect() {
+    clearTimeout(this.attente);
+    this.attente = setTimeout(() => this.setState({ arrive: true }), 8000);
+    this.emission.regler(this.state.v[0] / 100);
+    this.emission.parler(this.state.parle);
+    navigator.wakeLock
+      ?.request('screen')
+      .then((v) => (this.state.direct ? (this.veille = v) : v.release()))
+      .catch(() => {});
+    try {
+      await this.emission.ouvrir(this.appareil);
+      if (this.state.direct) this.suivreCamera();
+    } catch (e) {
+      this.rendre();
+      this.setState({ avis: e.message || 'Le direct ne s’ouvre pas. Réessaie.' });
+    }
+  }
+  fermerDirect() {
+    [this.attente, this.retour].forEach(clearTimeout);
+    this.veille?.release();
+    this.veille = null;
+    this.emission.fermer();
+    this.setState({ arrive: false });
+  }
+  rendre() {
+    const s = this.state;
+    this.t0 = 0;
+    this.setState({
+      direct: false,
+      parle: false,
+      camera: false,
+      bAnt: null,
+      ...(s.scenes.some((x) => x.id === s.sAnt && x.source === 'Caméra') ? { sAnt: null } : {}),
+    });
+  }
+  // Appui long : le micro se ferme au relâchement. Appui court : il reste ouvert jusqu'au prochain appui.
+  prendre() {
+    if (this.t0) return;
+    this.avantParle = this.state.parle;
+    this.t0 = Date.now();
+    this.setState({ direct: true, parle: true });
+  }
+  lacher(forcer) {
+    if (!this.t0) return;
+    const long = Date.now() - this.t0 > 400;
+    this.t0 = 0;
+    this.setState({ parle: this.state.direct && !(forcer || long || this.avantParle) });
+  }
+  // La caméra ne s'allume que si Preview ou l'antenne la montre.
+  async suivreCamera() {
+    const besoin = () => this.state.prev === 'Caméra' || (this.state.camera && this.state.direct);
+    if (!besoin()) {
+      this.emission.montrer(null);
+      if (this.state.flux) {
+        this.state.flux.getTracks().forEach((t) => t.stop());
+        this.setState({ flux: null });
+      }
+      return;
+    }
+    const s = this.state;
+    if ((!s.flux || this.sens !== s.avantCam) && !this.camOuvre) {
+      this.camOuvre = true;
+      const sens = s.avantCam;
+      // Le téléphone n'ouvre qu'une caméra à la fois : on ferme l'ancienne d'abord.
+      s.flux?.getTracks().forEach((t) => t.stop());
+      try {
+        const flux = await ouvrirCamera(sens);
+        this.sens = sens;
+        this.camOuvre = false;
+        if (this.parti) return flux.getTracks().forEach((t) => t.stop());
+        this.setState({ flux });
+        return this.suivreCamera();
+      } catch (e) {
+        this.camOuvre = false;
+        return this.setState({ flux: null, camera: false, scene: null, prev: 'Clip', avis: e.message });
+      }
+    }
+    if (this.camOuvre) return;
+    this.emission.montrer(s.camera && s.direct && s.video && !s.ecran ? s.flux.getVideoTracks()[0] : null);
   }
   // Le son de l'antenne dans la régie. Il part avec « Lire », sauf si l'animateur l'a coupé lui-même.
   ouvrirRetour() {
@@ -414,7 +538,7 @@ export default class RegieLogique extends Component {
       const titres = prog.titres.filter((t) => par.has(t.id)).map((t) => this.titreDe(par.get(t.id), t));
       this.debut = prog.debut;
       this.pause = prog.pause;
-      const { scenes, sAnt, listeB, bs, volPre, volDir } = d.reglages;
+      const { micro, scenes, sAnt, listeB, bs, volPre, volDir } = d.reglages;
       this.enInterne(() =>
         this.setState({
           pret: true,
@@ -431,7 +555,7 @@ export default class RegieLogique extends Component {
           boucle: prog.boucle,
           alea: prog.melange,
           trDef: prog.trDef,
-          v: [100, prog.musique, 100],
+          v: [micro ?? 100, prog.musique, 100],
           volBip: prog.volBip,
           direct: prog.direct,
           camera: prog.camera,
@@ -449,6 +573,8 @@ export default class RegieLogique extends Component {
         }),
       );
       this.horloge();
+      // Direct resté ouvert par une page fermée ou un autre appareil : il ne continue pas sans animateur.
+      if (!d.occupee && prog.direct && !this.emission.ouverte && !this.emission.enCours) this.rendre();
       if (!d.occupee) this.signeDeVie();
     } catch (e) {
       this.setState({ panne: e.message || 'La régie ne répond pas.' });
@@ -479,19 +605,24 @@ export default class RegieLogique extends Component {
           appareil: this.appareil,
           revision: this.revision,
           programme: this.versProgramme(),
-          reglages: { scenes: s.scenes, sAnt: s.sAnt, listeB: s.listeB, bs: s.bs, volPre: s.volPre, volDir: s.volDir },
+          reglages: { micro: s.v[0], scenes: s.scenes, sAnt: s.sAnt, listeB: s.listeB, bs: s.bs, volPre: s.volPre, volDir: s.volDir },
         }),
       });
       const d = await r.json();
       if (r.ok) {
         this.revision = d.revision;
-        if (s.avis) this.setState({ avis: '' });
+        if (this.avisEnvoi) this.setState({ avis: '' });
+        this.avisEnvoi = false;
       } else if (r.status === 423) this.setState({ occupee: true });
       else if (r.status === 409) {
         await this.charger(true);
         this.setState({ avis: 'Le programme avait changé ailleurs : la régie a été remise à jour. Refais ta dernière action.' });
-      } else this.setState({ avis: d.error || 'Ton changement n’a pas été enregistré.' });
+      } else {
+        this.avisEnvoi = true;
+        this.setState({ avis: d.error || 'Ton changement n’a pas été enregistré.' });
+      }
     } catch {
+      this.avisEnvoi = true;
       this.setState({ avis: 'Connexion perdue. Je réessaie, garde cette page ouverte.' });
       this.aPublier = true;
       clearTimeout(this.minuteur);
@@ -1166,6 +1297,14 @@ export default class RegieLogique extends Component {
     this.finEcoute();
     this.finTr();
     this.lecteur?.detruire();
+    this.parti = true;
+    this.emission?.fermer();
+    this.state.flux?.getTracks().forEach((t) => t.stop());
+    this.veille?.release();
+    [this.attente, this.retour].forEach(clearTimeout);
+    removeEventListener('keydown', this.espace);
+    removeEventListener('keyup', this.espace);
+    removeEventListener('blur', this.lacheTout);
     cancelAnimationFrame(this.image);
     [this.tic, this.vie].forEach(clearInterval);
     [this.minuteur, this.finBip, this.oubli].forEach(clearTimeout);
@@ -1207,6 +1346,16 @@ export default class RegieLogique extends Component {
         encre: '#030304',
         img: LOGONOIR,
       };
+    const aideMicro = (clavier) =>
+      s.relais === 'connexion'
+        ? 'Le micro s’ouvre, attends un instant.'
+        : s.direct && !s.arrive
+          ? 'Le public se connecte. Attends quelques secondes avant de parler.'
+          : s.parle
+            ? 'La musique est baissée. Relâche, ou appuie encore pour couper le micro.'
+            : clavier
+              ? 'Maintiens ce bouton ou la touche espace. Un appui court garde le micro ouvert.'
+              : 'Un appui court garde le micro ouvert.';
     const majS = (x, plus) => sc && set({ scenes: s.scenes.map((y) => (y.id === sc.id ? { ...y, ...x } : y)), ...plus });
     const puce = (nom, actif, choisir, non = false) => ({
       nom,
@@ -1879,18 +2028,51 @@ export default class RegieLogique extends Component {
       })),
       bandeau: s.direct || s.parle ? rouge : jaune,
       bandeauTexte: s.direct || s.parle ? blanc : noir,
-      toucheBas: () => {},
-      toucheHaut: () => {},
-      perteFocus: () => {},
-      statut: s.direct
-        ? 'En direct ' + (s.video ? 'musique et vidéo' : 'musique seule') + (s.parle ? ', tu parles' : ', micro coupé')
-        : s.parle
-          ? 'Tu parles sur la musique'
+      toucheBas: undefined,
+      toucheHaut: undefined,
+      perteFocus: undefined,
+      parle: s.parle,
+      pFond: s.parle ? rouge : blanc,
+      pTexte: s.parle ? blanc : noir,
+      pNom: s.parle && s.relais === 'pret' ? 'Tu es à l’antenne' : s.direct && s.relais !== 'pret' ? 'Connexion…' : 'Parler',
+      pAide: aideMicro(true),
+      rond: s.parle ? rouge : jaune,
+      rondTrait: s.parle ? blanc : noir,
+      tNom: s.parle && s.relais === 'pret' ? 'Tu es à l’antenne' : s.direct && s.relais !== 'pret' ? 'Connexion…' : 'Maintiens pour parler',
+      tAide: aideMicro(false),
+      boutonBas: (e) => {
+        if (e.button) return;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* Vieux navigateur : l'appui marche quand même. */
+        }
+        this.prendre();
+      },
+      boutonHaut: () => this.lacher(false),
+      boutonAnnule: () => this.lacher(true),
+      boutonClavier: (e) => {
+        if (e.detail === 0) set(s.parle ? { parle: false } : { direct: true, parle: true });
+      },
+      retourner: () => set({ avantCam: !s.avantCam }),
+      camNom: s.avantCam ? 'Caméra avant' : 'Caméra arrière',
+      mCourt: !s.monitor || s.retour === 'bloque' ? 'Écouter' : s.retour === 'charge' && s.lecture ? 'Charge…' : 'Couper',
+      mFond: s.monitor && s.retour !== 'bloque' ? '#030304' : '#0D069B',
+      statut: s.tel
+        ? s.direct
+          ? 'En direct'
           : s.lecture
-            ? 'Musique automatique'
-            : 'Musique arrêtée',
+            ? 'Musique'
+            : 'Arrêtée'
+        : s.direct
+          ? 'En direct' + (s.parle ? ', tu parles' : ', micro coupé')
+          : s.parle
+            ? 'Tu parles sur la musique'
+            : s.lecture
+              ? 'Musique automatique'
+              : 'Musique arrêtée',
       antenneNom: s.direct ? 'Rendre l’antenne' : 'Prendre l’antenne',
-      antenne: () => set({ direct: !s.direct }),
+      antenne: () => (s.direct ? this.rendre() : set({ direct: true })),
       file: s.file.map((t, i) => ({
         ...t,
         ...rang(t),
@@ -1909,20 +2091,25 @@ export default class RegieLogique extends Component {
       auditeurs: `${s.auditeurs} auditeur${s.auditeurs > 1 ? 's' : ''}`,
       pret: PRET,
       sansSon: PRET.voix ? 'Musique arrêtée : le public n’entend que ton micro.' : 'Musique arrêtée : le public n’entend plus rien.',
-      pistes: [{ nom: 'Musique', id: 'piste-musique', v: s.v[1], regler: (e) => set({ v: [100, +e.target.value, 100] }) }],
+      pistes: ['Micro', 'Musique'].map((nom, i) => ({
+        nom,
+        id: 'piste-' + i,
+        v: s.v[i],
+        regler: (e) => set({ v: s.v.map((x, j) => (j === i ? +e.target.value : x)) }),
+      })),
       pasVoix: !PRET.voix,
       bEtatVu: PRET.camera ? (P === 'Caméra' && s.bAnt ? 'À l’antenne : ' + s.bAnt.haut : 'Aucune bande à l’antenne') : '',
-      flux: null,
+      flux: s.flux,
       volM: s.v[1],
       reglerM: (e) => set({ v: [100, +e.target.value, 100] }),
       monitor: s.monitor,
       mNom: !s.monitor
-        ? 'Écouter le retour antenne'
+        ? 'Écouter le retour'
         : s.retour === 'bloque'
           ? 'Son bloqué, appuie ici'
           : s.retour === 'charge' && s.lecture
             ? 'Le son charge…'
-            : 'Couper le retour antenne',
+            : 'Couper le retour',
       mIcone:
         s.monitor && s.retour !== 'bloque'
           ? 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12'

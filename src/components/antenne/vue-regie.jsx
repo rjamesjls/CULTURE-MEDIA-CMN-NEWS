@@ -301,12 +301,15 @@ export default function VueRegie({ v }) {
         style={{
           background: v.bandeau,
           color: v.bandeauTexte,
-          padding: '18px max(4vw, 16px)',
+          padding: '12px max(4vw, 16px)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '14px 28px',
+          gap: '10px 24px',
+          position: 'sticky',
+          top: '0',
+          zIndex: '20',
         }}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 24px' }}>
@@ -316,7 +319,7 @@ export default function VueRegie({ v }) {
               fontFamily: 'Montserrat, sans-serif',
               fontWeight: '900',
               fontStyle: 'italic',
-              fontSize: '36px',
+              fontSize: '32px',
               lineHeight: '1',
               letterSpacing: '-0.04em',
             }}
@@ -360,7 +363,7 @@ export default function VueRegie({ v }) {
             href="/admin/regie/musique"
             style={{
               boxSizing: 'border-box',
-              minHeight: '60px',
+              minHeight: '50px',
               padding: '0 26px',
               borderRadius: '30px',
               background: '#FFFFFF',
@@ -375,13 +378,51 @@ export default function VueRegie({ v }) {
           >
             Musique
           </Link>
+          <button
+            onClick={v.mBascule}
+            aria-pressed={v.monitor}
+            aria-label={v.mNom}
+            data-retour=""
+            style={{
+              flex: 'none',
+              boxSizing: 'border-box',
+              minHeight: '50px',
+              padding: '0 24px',
+              gap: '10px',
+              borderRadius: '30px',
+              fontSize: '17px',
+              border: '0',
+              background: v.mFond,
+              color: '#FFFFFF',
+              fontWeight: '600',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ flex: 'none' }}
+            >
+              <path d={v.mIcone} />
+            </svg>
+            {v.mNom}
+          </button>
           {v.pret.voix && (
             <>
               <button
                 onClick={v.antenne}
                 style={{
-                  minHeight: '60px',
-                  padding: '0 30px',
+                  minHeight: '50px',
+                  padding: '0 22px',
                   border: '0',
                   borderRadius: '30px',
                   background: '#030304',
@@ -1361,25 +1402,7 @@ export default function VueRegie({ v }) {
                     {v.dirEtat}
                   </div>
                 </div>
-                <button
-                  onClick={v.mBascule}
-                  aria-pressed={v.monitor}
-                  style={{
-                    boxSizing: 'border-box',
-                    width: '100%',
-                    minHeight: '48px',
-                    padding: '0 14px',
-                    border: '0',
-                    borderRadius: '14px',
-                    background: '#0D069B',
-                    color: '#FFFFFF',
-                    fontWeight: '600',
-                    fontSize: '16px',
-                    margin: '8px 0 4px',
-                  }}
-                >
-                  {v.mNom}
-                </button>
+
                 <label style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: '600', marginTop: '6px' }}>
                   <span style={{ flex: '0 1 190px', lineHeight: '1.3' }}>Pendant la préécoute</span>
                   <input
@@ -3179,44 +3202,6 @@ export default function VueRegie({ v }) {
                 </svg>
               </button>
             </div>
-            <button
-              onClick={v.mBascule}
-              aria-pressed={v.monitor}
-              data-retour=""
-              style={{
-                boxSizing: 'border-box',
-                width: '100%',
-                minHeight: '52px',
-                margin: '14px 0',
-                padding: '0 14px',
-                border: '0',
-                borderRadius: '26px',
-                background: v.monitor ? '#030304' : '#0D069B',
-                color: '#FFFFFF',
-                fontWeight: '600',
-                fontSize: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-              }}
-            >
-              <svg
-                aria-hidden="true"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ flex: 'none' }}
-              >
-                <path d={v.mIcone} />
-              </svg>
-              {v.mNom}
-            </button>
 
             <div style={{ fontWeight: '600', marginBottom: '6px' }}>Boucle</div>
             <div role="group" aria-label="Mode boucle" style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>

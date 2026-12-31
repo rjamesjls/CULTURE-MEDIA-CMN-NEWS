@@ -26,7 +26,7 @@ export default function VueRegieTelephone({ v }) {
           flex: 'none',
           background: v.bandeau,
           color: v.bandeauTexte,
-          padding: '18px 20px 14px',
+          padding: '12px 20px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -40,14 +40,14 @@ export default function VueRegieTelephone({ v }) {
               fontFamily: 'Montserrat, sans-serif',
               fontWeight: '900',
               fontStyle: 'italic',
-              fontSize: '28px',
+              fontSize: '23px',
               lineHeight: '1.1',
               letterSpacing: '-0.04em',
             }}
           >
             {v.statut}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '4px', fontWeight: '600', fontSize: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '4px', fontWeight: '600', fontSize: '15px', whiteSpace: 'nowrap' }}>
             <svg
               aria-hidden="true"
               width="20"
@@ -65,26 +65,70 @@ export default function VueRegieTelephone({ v }) {
             {v.auditeurs}
           </div>
         </div>
-        {v.pret.voix && (
-          <>
-            <button
-              onClick={v.antenne}
-              style={{
-                flex: 'none',
-                minHeight: '48px',
-                padding: '0 18px',
-                border: '0',
-                borderRadius: '24px',
-                background: '#030304',
-                color: '#FFFFFF',
-                fontWeight: '600',
-                fontSize: '15px',
-              }}
+        <div style={{ flex: 'none', display: 'flex', gap: '8px' }}>
+          <button
+            onClick={v.mBascule}
+            aria-pressed={v.monitor}
+            aria-label={v.mNom}
+            data-retour=""
+            style={{
+              flex: 'none',
+              boxSizing: 'border-box',
+              width: '64px',
+              minHeight: '56px',
+              padding: '4px 0',
+              flexDirection: 'column',
+              gap: '1px',
+              borderRadius: '14px',
+              fontSize: '12px',
+              border: '0',
+              background: v.mFond,
+              color: '#FFFFFF',
+              fontWeight: '600',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ flex: 'none' }}
             >
-              {v.antenneNom}
-            </button>
-          </>
-        )}
+              <path d={v.mIcone} />
+            </svg>
+            {v.mCourt}
+          </button>
+          {v.pret.voix && (
+            <>
+              <button
+                onClick={v.antenne}
+                style={{
+                  flex: 'none',
+                  width: '96px',
+                  lineHeight: '1.2',
+                  minHeight: '56px',
+                  padding: '0 6px',
+                  border: '0',
+                  borderRadius: '14px',
+                  background: '#030304',
+                  color: '#FFFFFF',
+                  fontWeight: '600',
+                  fontSize: '14px',
+                }}
+              >
+                {v.antenneNom}
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {v.vA && (
@@ -1370,29 +1414,6 @@ export default function VueRegieTelephone({ v }) {
                 </div>
               </>
             )}
-            {v.pasVoix && (
-              <>
-                <button
-                  onClick={v.mBascule}
-                  aria-pressed={v.monitor}
-                  style={{
-                    boxSizing: 'border-box',
-                    width: '100%',
-                    minHeight: '48px',
-                    padding: '0 14px',
-                    border: '0',
-                    borderRadius: '14px',
-                    background: '#0D069B',
-                    color: '#FFFFFF',
-                    fontWeight: '600',
-                    fontSize: '16px',
-                    margin: '0',
-                  }}
-                >
-                  {v.mNom}
-                </button>
-              </>
-            )}
           </main>
         </>
       )}
@@ -1516,44 +1537,6 @@ export default function VueRegieTelephone({ v }) {
                 </svg>
               </button>
             </div>
-            <button
-              onClick={v.mBascule}
-              aria-pressed={v.monitor}
-              data-retour=""
-              style={{
-                boxSizing: 'border-box',
-                width: '100%',
-                minHeight: '52px',
-                margin: '14px 0',
-                padding: '0 14px',
-                border: '0',
-                borderRadius: '26px',
-                background: v.monitor ? '#030304' : '#0D069B',
-                color: '#FFFFFF',
-                fontWeight: '600',
-                fontSize: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-              }}
-            >
-              <svg
-                aria-hidden="true"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ flex: 'none' }}
-              >
-                <path d={v.mIcone} />
-              </svg>
-              {v.mNom}
-            </button>
 
             <div style={{ fontWeight: '600', marginBottom: '6px' }}>Boucle</div>
             <div role="group" aria-label="Mode boucle" style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>

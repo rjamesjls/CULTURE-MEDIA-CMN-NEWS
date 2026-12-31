@@ -53,6 +53,9 @@ export class Lecteur {
       p.el.src = SILENCE;
       p.el.play()?.then(() => { if (!p.cle) p.el.pause(); }).catch(() => {});
     });
+    // Cet élément attend la voix du direct : lancé pendant le clic, il pourra jouer plus tard sans nouveau geste.
+    if (!this.voixEl) this.voixEl = Object.assign(document.createElement('audio'), { playsInline: true });
+    if (!this.flux) { this.voixEl.src = SILENCE; this.voixEl.play()?.catch(() => {}); } else this.brancherVoix(this.flux);
     this.ctx?.resume();
     this.minuterie = setInterval(() => this.tour(), 100);
     this.tour();
@@ -63,12 +66,33 @@ export class Lecteur {
     clearInterval(this.minuterie);
     this.pistes.forEach((p) => this.liberer(p));
     this.bip(false);
+    this.voixEl?.pause();
     this.surEtat({ joue: false });
+  }
+
+  // Voix de l'animateur. Ailleurs que sur iPhone elle passe par l'analyse, pour animer les ondes.
+  brancherVoix(flux) {
+    this.flux = flux;
+    this.voixSource?.disconnect();
+    this.voixSource = null;
+    if (!this.voixEl) return;
+    this.voixEl.removeAttribute('src');
+    this.voixEl.srcObject = flux;
+    if (!flux || !this.actif) return;
+    if (this.ctx) {
+      this.voixEl.muted = true; // Chrome n'ouvre le flux que s'il est aussi posé sur un élément.
+      this.voixGain ||= this.ctx.createGain();
+      this.voixGain.connect(this.analyse);
+      this.voixSource = this.ctx.createMediaStreamSource(flux);
+      this.voixSource.connect(this.voixGain);
+    }
+    this.voixEl.play()?.catch(() => { this.bloque = true; });
   }
 
   detruire() {
     this.arreter();
     this.viderPistes();
+    this.brancherVoix(null);
     this.ctx?.close();
     this.ctx = null;
   }
@@ -137,7 +161,10 @@ export class Lecteur {
     const cles = new Set(liste.map((v) => v.cle));
     this.pistes.forEach((p) => { if (p.cle && !cles.has(p.cle)) this.liberer(p); });
 
-    const cible = this.baisse * (prog.parle ? 0.15 : 1);
+    // `parle` vient du relais chez l'auditeur (immédiat), du programme dans la régie.
+    const cible = this.baisse * ((this.parle ?? prog.parle) ? 0.15 : 1);
+    this.efface = appareilApple() && cible < 0.5; // iPhone : volume non réglable, la musique se tait
+    if (this.voixGain) this.voixGain.gain.value = this.volume;
     this.niveau += (cible - this.niveau) * 0.35;
     if (Math.abs(cible - this.niveau) < 0.01) this.niveau = cible;
 
@@ -165,7 +192,7 @@ export class Lecteur {
     const el = p.el;
     if (this.ecran) el.style.opacity = v.attente || !v.titre ? '0' : String(v.gain);
     if (v.attente) { if (!el.paused) el.pause(); return; }
-    el.muted = !!v.titre && estBip(v.titre, el.currentTime);
+    el.muted = this.efface || (!!v.titre && estBip(v.titre, el.currentTime));
     el.volume = borner(v.gain * this.volume * this.niveau * ((prog.musique ?? 100) / 100));
     const t = performance.now();
     // Réseau lent : on vise un peu plus loin, du temps qu'a pris le dernier chargement, et on tolère

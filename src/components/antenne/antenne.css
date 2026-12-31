@@ -92,3 +92,16 @@ body:has(.antenne) { padding-bottom: 0; background: #030304; }
 .ecoute-carton span { font-weight: 500; font-size: 4cqw; line-height: 1.3; overflow-wrap: anywhere; }
 .ecoute-carton img { position: absolute; right: 5cqw; bottom: 4cqw; width: 19cqw; height: auto; }
 .ecoute-cadre:has([data-couleur='Jaune']) { box-shadow: 0 0 0 6px #030304; }
+.ecoute-cadre .ecoute-camera { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.habillage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; container-type: inline-size; }
+.hab-mention { position: absolute; top: 2.8cqw; left: 3cqw; display: flex; align-items: center; gap: 0.7cqw; padding: 0.5cqw 1.1cqw; border-radius: 0.4cqw; background: #e30613; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 1.9cqw; line-height: 1.2; letter-spacing: 0.02em; text-transform: uppercase; }
+.hab-mention i { width: 1.1cqw; height: 1.1cqw; border-radius: 50%; background: #fff; }
+.hab-logo { position: absolute; top: 5%; right: 3%; width: 14%; box-sizing: border-box; padding: 0.7% 1.4%; border-radius: 5% / 16%; background: linear-gradient(100deg, #ffe98f 0%, #fcc817 50%, #f59e00 100%); }
+.hab-logo img { display: block; width: 100%; height: auto; }
+.hab-bande { position: absolute; left: 0; right: 0; bottom: 0; min-height: 8.4cqw; display: flex; align-items: stretch; background: rgba(3, 3, 4, 0.9); color: #fff; }
+.hab-bande > b { box-sizing: border-box; flex: none; max-width: 56cqw; padding: 1cqw 5cqw 1cqw 3.4cqw; background: linear-gradient(100deg, #ffe98f 0%, #fcc817 50%, #f59e00 100%); clip-path: polygon(0 0, 100% 0, calc(100% - 2.6cqw) 100%, 0 100%); color: #030304; display: flex; align-items: center; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; letter-spacing: -0.03em; line-height: 1.05; font-size: 4.4cqw; overflow-wrap: anywhere; }
+.hab-bande > p { flex: 1; min-width: 0; margin: 0; padding: 0.8cqw 3.4cqw 0.8cqw 1.4cqw; display: flex; align-items: center; gap: 1.8cqw; font-weight: 500; font-size: 2.9cqw; line-height: 1.25; }
+.hab-bande strong { flex: none; max-width: 24cqw; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 3.8cqw; line-height: 1.05; color: #fcc817; }
+.hab-defile > b { font-size: 3.6cqw; font-style: normal; font-weight: 800; }
+.hab-defile > div { flex: 1; min-width: 0; overflow: hidden; line-height: 8.4cqw; font-weight: 600; font-size: 3.4cqw; }
+@media (max-width: 800px) { .hab-mention { font-size: 3.2cqw; padding: 0.8cqw 1.8cqw; } .hab-mention i { width: 1.8cqw; height: 1.8cqw; } }

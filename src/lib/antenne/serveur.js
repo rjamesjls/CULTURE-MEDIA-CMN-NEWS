@@ -28,6 +28,12 @@ export function autreRegie(r, appareil, maintenant = Date.now()) {
   return !!r.appareil && r.appareil !== appareil && maintenant - Number(r.appareil_vu) < DELAI_APPAREIL;
 }
 
+// Régie fermée ou coupée d'Internet : le direct s'arrête pour le public, la musique continue.
+export function pourLePublic(r, maintenant = Date.now()) {
+  if (!r.programme.direct || maintenant - Number(r.appareil_vu) < DELAI_APPAREIL) return r.programme;
+  return { ...r.programme, direct: false, camera: false, parle: false, bande: null };
+}
+
 const identifiant = (v) => check(typeof v === 'string' && /^[\w-]{8,60}$/.test(v), 'Appareil inconnu.');
 
 export async function enregistrer({ programme, reglages, revision, appareil }) {

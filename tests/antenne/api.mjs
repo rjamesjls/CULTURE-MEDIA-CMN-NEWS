@@ -77,6 +77,25 @@ assert.equal(Number((await postgres.query('SELECT count(*) n FROM afoluku_radio.
 assert.equal(await signe('x', s1, 2, true), 400); assert.equal(await signe(v1, s1, 2, true, { origin: 'https://ailleurs.test' }), 403);
 now += 46000;
 assert.equal(await nombre(), 0, 'sans signe de vie, l’auditeur est parti');
+// Direct : la régie parle, le public écoute, et rien ne continue sans régie.
+{
+  const direct = await import('../../src/app/api/antenne/direct/route.js');
+  const etat = await import('../../src/app/api/antenne/etat/route.js');
+  const demander = async (d) => { const r = await direct.POST(new Request('https://afolukutv.test/api/antenne/direct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })); return { status: r.status, data: await r.json() }; };
+  Object.assign(process.env, { LIVEKIT_URL: 'wss://essai.test', LIVEKIT_API_KEY: 'cle', LIVEKIT_API_SECRET: 'secret-de-test-assez-long-pour-signer' });
+  const droits = (d) => JSON.parse(Buffer.from(d.token.split('.')[1], 'base64url')).video;
+  assert.equal((await demander({ action: 'ecouter' })).status, 409, 'pas de relais hors direct');
+  const la = (await charger('appareil-un')).data;
+  await poster({ action: 'enregistrer', appareil: 'appareil-un', revision: la.revision, programme: { ...la.programme, direct: true, camera: true, bande: { id: 'animateur', haut: 'RJ', bas: '', emi: '' } } });
+  assert.equal((await demander({ action: 'parler', appareil: 'appareil-deux' })).status, 423);
+  const regie = droits((await demander({ action: 'parler', appareil: 'appareil-un' })).data), publique = droits((await demander({ action: 'ecouter' })).data);
+  assert.equal(regie.canPublish, true); assert.equal(publique.canPublish, false); assert.equal(publique.canSubscribe, true); assert.equal(regie.room, publique.room);
+  assert.equal((await (await etat.GET()).json()).programme.direct, true);
+  now += 26000;
+  const seul = (await (await etat.GET()).json()).programme;
+  assert.deepEqual([seul.direct, seul.camera, seul.bande], [false, false, null], 'sans régie, le direct s’arrête');
+  assert.equal((await demander({ action: 'ecouter' })).status, 409);
+}
 Date.now = heure;
 console.log('API antenne : ok');
 await postgres.close();

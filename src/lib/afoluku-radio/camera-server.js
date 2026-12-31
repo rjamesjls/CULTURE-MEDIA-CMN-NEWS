@@ -3,7 +3,9 @@ import { db, ApiError } from './server';
 export function cameraConfigured() { return !!(process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET); }
 export function requireCameraConfig() {
     if (!cameraConfigured()) throw new ApiError(503, 'Le relais caméra reste à configurer : LIVEKIT_URL, LIVEKIT_API_KEY et LIVEKIT_API_SECRET dans Vercel. L’aperçu local reste disponible.');
-    if (!process.env.LIVEKIT_URL.startsWith('wss://')) throw new ApiError(503, 'LIVEKIT_URL doit commencer par wss://.');
+    // Un serveur LiveKit de test sur la machine du développeur n'a pas de certificat.
+    const essai = process.env.NODE_ENV !== 'production' && process.env.LIVEKIT_URL.startsWith('ws://localhost');
+    if (!essai && !process.env.LIVEKIT_URL.startsWith('wss://')) throw new ApiError(503, 'LIVEKIT_URL doit commencer par wss://.');
 }
 let initialized;
 export async function initializeCamera() {

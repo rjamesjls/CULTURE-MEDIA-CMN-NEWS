@@ -8,7 +8,7 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 // Un auditeur donne signe de vie toutes les 15 secondes ; après trois oublis, il est parti.
 export const DELAI_AUDITEUR = 45000;
 
-const diffuse = (programme, maintenant) => !programme.pause && !!situer(programme, maintenant);
+const diffuse = (programme, maintenant) => programme.direct || (!programme.pause && !!situer(programme, maintenant));
 
 export async function compter(programme) {
   const maintenant = Date.now();
