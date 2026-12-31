@@ -17,6 +17,12 @@ export function filtre(type, f, { q = Math.SQRT1_2, gain = 0 } = {}) {
   }[type]();
   return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
 }
+/** Réponse du filtre à une fréquence, en dB : la courbe affichée est celle qui est appliquée. */
+export function reponse([b0, b1, b2, a1, a2], f) {
+  const w = (2 * Math.PI * f) / FE, c = Math.cos(w), s = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+  const n = (b0 + b1 * c + b2 * c2) ** 2 + (b1 * s + b2 * s2) ** 2, d = (1 + a1 * c + a2 * c2) ** 2 + (a1 * s + a2 * s2) ** 2;
+  return 10 * Math.log10(n / d + 1e-12);
+}
 export function passer(x, [b0, b1, b2, a1, a2], y = x) {
   let z1 = 0, z2 = 0;
   for (let i = 0; i < x.length; i++) {
@@ -49,8 +55,10 @@ export const crete = (x) => { let m = 0; for (let i = 0; i < x.length; i++) { co
 
 /* ---------- Dynamique ---------- */
 // Baisse les respirations et les petits bruits entre les phrases, sans couper les débuts de mots.
-export function porte(x, force) {
-  const seuil = db(-50 + force * 18), max = 6 + force * 24, avance = 480, tenue = FE * 0.12;
+export const seuilPorte = (force) => -50 + force * 18;
+// `note(i, dB)` relève la baisse appliquée, pour les aiguilles à l'écran.
+export function porte(x, force, note) {
+  const seuil = db(seuilPorte(force)), max = 6 + force * 24, avance = 480, tenue = FE * 0.12;
   const ferme = coef(60), ouvre = coef(3), chute = coef(12);
   let env = 0, g = 1, garde = 0;
   const y = new Float32Array(x.length);
@@ -62,12 +70,13 @@ export function porte(x, force) {
     const k = but > g ? ouvre : ferme;
     g = k * g + (1 - k) * but;
     y[i] = x[i] * g;
+    if (note && i % 48 === 0) note(i, -enDb(g));
   }
   return y;
 }
 
 // Dé-esseur : ne baisse que les aigus, et seulement quand un « s » ou un « ch » domine la voix.
-export function deesser(x, force) {
+export function deesser(x, force, note) {
   const bas = passer(passer(x, filtre('bas', 4800, { q: 0.6 }), new Float32Array(x.length)), filtre('bas', 9000, { q: 0.6 }));
   const mont = coef(0.8), desc = coef(35), lent = coef(50), max = 3 + force * 13, seuil = -3 - force * 9;
   let eh = 0, et = 0, g = 1;
@@ -79,26 +88,37 @@ export function deesser(x, force) {
     const but = trop > 0 ? db(-Math.min(max, trop)) : 1;
     g = but < g ? mont * g + (1 - mont) * but : desc * g + (1 - desc) * but;
     x[i] = bas[i] + h * g;
+    if (note && i % 48 === 0) note(i, -enDb(g));
   }
   return x;
 }
 
-export function compresser(x, force) {
-  const seuil = -20 - force * 8, taux = 1 - 1 / (1.5 + force * 4.5), genou = 8, att = coef(6), rel = coef(140), carre = coef(8);
+export const reglageComp = (force) => ({ seuil: -20 - force * 8, taux: 1.5 + force * 4.5, genou: 8 });
+/** Baisse, en dB, pour un niveau d'entrée donné. */
+export function baisseComp(niv, { seuil, taux, genou }) {
+  const d = niv - seuil, k = 1 - 1 / taux;
+  return d <= -genou / 2 ? 0 : d < genou / 2 ? (k * (d + genou / 2) ** 2) / (2 * genou) : k * d;
+}
+export function compresser(x, force, { attaque = 6, relache = 140 } = {}, note) {
+  const c = reglageComp(force), att = coef(attaque), rel = coef(relache), carre = coef(8);
   let p = 0, r = 0;
   for (let i = 0; i < x.length; i++) {
     p = carre * p + (1 - carre) * x[i] * x[i];
-    const d = 10 * Math.log10(p + 1e-12) + 3 - seuil;
-    const but = d <= -genou / 2 ? 0 : d < genou / 2 ? (taux * (d + genou / 2) ** 2) / (2 * genou) : taux * d;
+    const niv = 10 * Math.log10(p + 1e-12) + 3, but = baisseComp(niv, c);
     r = but > r ? att * r + (1 - att) * but : rel * r + (1 - rel) * but;
     x[i] *= db(-r);
+    if (note && i % 48 === 0) note(i, r, niv);
   }
   return x;
 }
 
-export function chaleur(x, force) {
+export function courbeChaleur(force) {
   const k = 1 + force * 5, biais = 0.12 * force, z = Math.tanh(biais * k), n = 1 / (k * (1 - z * z)) ** 0.85;
-  for (let i = 0; i < x.length; i++) x[i] = (Math.tanh((x[i] + biais) * k) - z) * n;
+  return (v) => (Math.tanh((v + biais) * k) - z) * n;
+}
+export function chaleur(x, force) {
+  const f = courbeChaleur(force);
+  for (let i = 0; i < x.length; i++) x[i] = f(x[i]);
   return passer(x, filtre('haut', 20));
 }
 
@@ -159,7 +179,8 @@ export function reverb(x, { mix, taille }) {
 }
 
 /* ---------- Réglages ---------- */
-export const NATUREL = { bruit: 70, grondement: true, ronflement: false, souffles: 25, graves: 0, presence: 2, brillance: 1, deesseur: 35, compression: 35, chaleur: 0, telephone: false, reverb: 0, reverbTaille: 30, echo: 0, echoTemps: 300, echoRetour: 30, cible: -16 };
+export const NATUREL = { bruit: 70, grondement: true, ronflement: false, souffles: 25, graves: 0, gravesHz: 170, mediums: 0, mediumsHz: 450, presence: 2, presenceHz: 3300, brillance: 1, brillanceHz: 9000, deesseur: 35, compression: 35, attaque: 6, relache: 140, chaleur: 0, telephone: false, reverb: 0, reverbTaille: 30, echo: 0, echoTemps: 300, echoRetour: 30, cible: -16, eteint: [] };
+export const MODULES = ['bruit', 'souffles', 'eq', 'deesseur', 'compression', 'chaleur', 'echo', 'reverb'];
 export const STYLES = {
   Naturelle: {},
   Radio: { graves: 4, presence: 4, brillance: 3, deesseur: 55, compression: 75, chaleur: 30, souffles: 40 },
@@ -172,14 +193,31 @@ const borne = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) 
 export function reglagesValides(r = {}) {
   const N = NATUREL, o = {};
   for (const k of ['bruit', 'souffles', 'deesseur', 'compression', 'chaleur', 'reverb', 'reverbTaille', 'echo', 'echoRetour']) o[k] = borne(r[k], 0, 100, N[k]);
-  for (const k of ['graves', 'presence', 'brillance']) o[k] = borne(r[k], -12, 12, N[k]);
+  for (const [k, a, b] of [['gravesHz', 60, 400], ['mediumsHz', 150, 1500], ['presenceHz', 1200, 7000], ['brillanceHz', 6000, 15000], ['attaque', 1, 60], ['relache', 40, 600]]) o[k] = borne(r[k], a, b, N[k]);
+  for (const k of ['graves', 'mediums', 'presence', 'brillance']) o[k] = borne(r[k], -12, 12, N[k]);
   for (const k of ['grondement', 'ronflement', 'telephone']) o[k] = typeof r[k] === 'boolean' ? r[k] : N[k];
-  return { ...o, echoTemps: borne(r.echoTemps, 60, 1000, N.echoTemps), cible: borne(r.cible, -30, -9, N.cible) };
+  return { ...o, echoTemps: borne(r.echoTemps, 60, 1000, N.echoTemps), cible: borne(r.cible, -30, -9, N.cible), eteint: MODULES.filter((m) => Array.isArray(r.eteint) && r.eteint.includes(m)) };
 }
+/** Réglages réellement appliqués : un module éteint ne fait rien. */
+export function actifs(reglages) {
+  const r = reglagesValides(reglages);
+  for (const m of r.eteint) if (m === 'eq') r.graves = r.mediums = r.presence = r.brillance = 0; else r[m] = 0;
+  return r;
+}
+/** Filtres de l'égaliseur, dans l'ordre. */
+export const filtresEq = (r) => [
+  ...(r.grondement ? [filtre('haut', 75, { q: 0.54 }), filtre('haut', 75, { q: 1.31 })] : []),
+  ...(r.graves ? [filtre('graves', r.gravesHz, { gain: r.graves })] : []),
+  ...(r.mediums ? [filtre('cloche', r.mediumsHz, { q: 1, gain: r.mediums })] : []),
+  ...(r.presence ? [filtre('cloche', r.presenceHz, { q: 0.8, gain: r.presence })] : []),
+  ...(r.brillance ? [filtre('aigus', r.brillanceHz, { gain: r.brillance })] : []),
+];
 
 // Voix montée -> voix traitée en stéréo. `queue` : ce que la réverb et l'écho ajoutent à la fin.
-export function traiter(source, reglages) {
-  const r = reglagesValides(reglages);
+export function traiter(source, reglages, mesures) {
+  const r = actifs(reglages);
+  // Baisse la plus forte par centième de seconde, pour chaque module qui agit sur le volume.
+  const suivre = (nom) => mesures && ((mesures[nom] = new Float32Array(Math.ceil(source.length / 480) + 1)), nom === 'compression' && (mesures.entree = new Float32Array(mesures[nom].length).fill(-90)), (i, v, niv) => { const k = (i / 480) | 0; if (v > mesures[nom][k]) mesures[nom][k] = v; if (niv > mesures.entree?.[k]) mesures.entree[k] = niv; });
   let queue = 0;
   if (r.reverb) queue = Math.max(queue, 0.6 + (r.reverbTaille / 100) * 3.2);
   if (r.echo) queue = Math.max(queue, Math.min(5, (r.echoTemps / 1000) * (1 + 3 / -Math.log10(Math.max(0.05, Math.min(0.85, r.echoRetour / 100))))));
@@ -190,13 +228,11 @@ export function traiter(source, reglages) {
   // Tous les micros arrivent au même niveau : les réglages suivants réagissent pareil pour chacun.
   const depart = niveau([x]);
   if (depart > -100) amplifier(x, db(Math.min(40, -20 - depart)));
-  if (r.souffles) x = porte(x, r.souffles / 100);
+  if (r.souffles) x = porte(x, r.souffles / 100, suivre('souffles'));
   if (r.telephone) { for (let k = 0; k < 2; k++) { passer(x, filtre('haut', 380)); passer(x, filtre('bas', 3100)); } passer(x, filtre('cloche', 1700, { q: 0.9, gain: 5 })); }
-  if (r.graves) passer(x, filtre('graves', 170, { gain: r.graves }));
-  if (r.presence) passer(x, filtre('cloche', 3300, { q: 0.8, gain: r.presence }));
-  if (r.brillance) passer(x, filtre('aigus', 9000, { gain: r.brillance }));
-  if (r.deesseur) deesser(x, r.deesseur / 100);
-  if (r.compression) compresser(x, r.compression / 100);
+  for (const f of filtresEq({ ...r, grondement: false })) passer(x, f);
+  if (r.deesseur) deesser(x, r.deesseur / 100, suivre('deesseur'));
+  if (r.compression) compresser(x, r.compression / 100, r, suivre('compression'));
   if (r.chaleur) chaleur(x, r.chaleur / 100);
   const canaux = [x, x.slice()];
   for (const [actif, fait] of [[r.echo, () => echo(x.slice(), { mix: (r.echo / 100) * 0.9, temps: r.echoTemps, retour: r.echoRetour / 100 })], [r.reverb, () => reverb(x.slice(), { mix: (r.reverb / 100) * 0.9, taille: r.reverbTaille / 100 })]])

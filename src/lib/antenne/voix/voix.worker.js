@@ -1,5 +1,5 @@
 // Atelier de la voix off, hors de l'affichage : nettoyage, montage, effets, mélange et fichier final.
-import { finir, mixer, niveau, traiter, FE } from './traitement.js';
+import { actifs, finir, mixer, niveau, traiter, FE } from './traitement.js';
 import { assembler, silences } from './montage.js';
 
 const REPERE = 4800, APRES = 9600; // comme dans enligne.js
@@ -40,20 +40,24 @@ async function sources(morceaux, bruit, dire) {
   return r;
 }
 
+// Volume par centième de seconde, pour dessiner la voix avant nettoyage.
+function cretes(x) { const r = new Float32Array(Math.ceil(x.length / 480)); for (let k = 0; k < r.length; k++) { let m = 0; for (let i = k * 480, j = Math.min(x.length, i + 480); i < j; i++) { const v = Math.abs(x[i]); if (v > m) m = v; } r[k] = m; } return r; }
+
 const faire = {
   prise({ id, pcm }) { brutes.set(id, pcm); propres.delete(id); },
   oublier({ id }) { brutes.delete(id); propres.delete(id); },
   vider() { brutes.clear(); propres.clear(); fond = null; dernier = null; },
   fond({ canaux }) { fond = canaux; },
   async rendre({ morceaux, reglages, effets, musique }, dire) {
-    const voix = assembler(morceaux, await sources(morceaux, effets ? reglages.bruit : 0, dire));
+    const mesures = {};
+    const voix = assembler(morceaux, await sources(morceaux, effets ? actifs(reglages).bruit : 0, dire));
     dire(0.9);
-    let canaux = effets ? traiter(voix, reglages) : finir([voix.slice(), voix.slice()], reglages.cible);
+    let canaux = effets ? traiter(voix, reglages, mesures) : finir([voix.slice(), voix.slice()], reglages.cible);
     const intro = musique && fond && effets ? musique.intro || 0 : 0;
     if (musique && fond && effets) canaux = mixer(canaux, fond, { ...musique, cible: reglages.cible });
     dernier = canaux;
     const copie = canaux.map((c) => c.slice());
-    return [{ canaux: copie, voix, intro, niveau: niveau(canaux) }, [...copie.map((c) => c.buffer), voix.buffer]];
+    return [{ canaux: copie, voix, intro, niveau: niveau(canaux), mesures, brut: cretes(assembler(morceaux, brutes)) }, [...copie.map((c) => c.buffer), voix.buffer]];
   },
   async silences({ morceaux, bruit, options }, dire) { return [{ zones: silences(assembler(morceaux, await sources(morceaux, Math.max(bruit, 80), dire)), options) }]; },
   // Prise allégée pour la garder en ligne : environ 1 Mo par minute, avec un repère pour la recaler (voir enligne.js).

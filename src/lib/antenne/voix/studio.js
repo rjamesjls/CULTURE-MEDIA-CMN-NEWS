@@ -58,16 +58,21 @@ export class Micro {
     const s = this.ctx.createMediaStreamSource(this.flux);
     this.noeud = new AudioWorkletNode(this.ctx, 'voix', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: 'clamped-max', channelInterpretation: 'discrete' });
     this.noeud.port.onmessage = ({ data }) => {
-      let m = 0; for (const c of data) for (let i = 0; i < c.length; i++) m = Math.max(m, Math.abs(c[i]));
+      // Seize crêtes par paquet : assez fin pour dessiner la prise pendant qu'on parle.
+      const pics = new Float32Array(16); let m = 0;
+      for (const c of data) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]), k = i >> 8; if (v > pics[k]) pics[k] = v; if (v > m) m = v; }
       this.surNiveau(m);
       if (!this.paquets) return;
+      for (const v of pics) this.pics.push(v);
       this.paquets.push(data);
       if ((this.paquets.length * 4096) / this.ctx.sampleRate > DUREE_MAX) this.surFin('La prise a atteint 20 minutes : je l’ai arrêtée et gardée.');
     };
     s.connect(this.noeud).connect(this.ctx.destination); // sortie muette, mais elle garde le nœud en marche
     this.flux.getAudioTracks()[0].onended = () => this.paquets && this.surFin('Le micro a été débranché : j’ai gardé ce qui était enregistré.');
   }
-  commencer() { this.paquets = []; this.debut = performance.now(); }
+  /** Une crête toutes les `pas` secondes. */
+  get pas() { return 256 / (this.ctx?.sampleRate || FE); }
+  commencer() { this.pics = []; this.paquets = []; this.debut = performance.now(); }
   async finir() {
     // Le dernier paquet est encore en route quand on appuie sur Arrêter.
     await new Promise((r) => setTimeout(r, 110));
@@ -83,26 +88,49 @@ export class Micro {
 export class Ecouteur {
   constructor(surFin) { this.surFin = surFin; }
   // À appeler pendant un clic, pour iPhone.
-  pret() { const AC = window.AudioContext || window.webkitAudioContext; this.ctx ||= new AC(); void this.ctx.resume(); return this.ctx; }
+  pret() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!this.ctx) {
+      this.ctx = new AC();
+      this.analyse = Object.assign(this.ctx.createAnalyser(), { fftSize: 4096, smoothingTimeConstant: 0.8, minDecibels: -95, maxDecibels: -15 });
+      this.analyse.connect(this.ctx.destination);
+      // Un vu-mètre par côté
+      const d = this.ctx.createChannelSplitter(2); this.entree = this.ctx.createGain(); this.entree.connect(this.analyse); this.entree.connect(d);
+      this.vus = [0, 1].map((c) => { const a = this.ctx.createAnalyser(); a.fftSize = 2048; d.connect(a, c); return a; });
+    }
+    void this.ctx.resume();
+    return this.ctx;
+  }
+  /** Son en cours d'écoute, en dB par fréquence ; null à l'arrêt. */
+  spectre() { if (!this.source) return null; this.S ||= new Uint8Array(this.analyse.frequencyBinCount); this.analyse.getByteFrequencyData(this.S); return { v: this.S, hz: this.ctx.sampleRate / this.analyse.fftSize }; }
+  vu() { if (!this.source) return null; this.W ||= new Float32Array(2048); return this.vus.map((a) => { a.getFloatTimeDomainData(this.W); let s = 0, m = 0; for (const x of this.W) { s += x * x; if (Math.abs(x) > m) m = Math.abs(x); } return { rms: 10 * Math.log10(s / 2048 + 1e-10), crete: 20 * Math.log10(m + 1e-6) }; }); }
   charger(canaux) {
     if (!canaux?.[0].length) { this.stop(); this.son = null; return; }
     const reprise = this.source && this.position();
     this.canaux = canaux; this.son = null;
-    if (reprise !== null && reprise !== undefined && reprise !== false) this.jouer(reprise, this.fin === Infinity ? undefined : this.fin);
+    if (reprise !== null && reprise !== undefined && reprise !== false) this.jouer(this.boucle ? Math.max(this.boucle[0], reprise) : reprise, this.fin === Infinity ? undefined : this.fin, !!this.boucle);
   }
-  jouer(de = 0, a) {
+  jouer(de = 0, a, boucle = false) {
+    const zone = boucle ? this.boucle || [de, a ?? Infinity] : null;
     const ctx = this.pret();
     this.stop();
     if (!this.canaux) return;
+    this.boucle = zone;
     if (!this.son) { this.son = ctx.createBuffer(this.canaux.length, this.canaux[0].length, FE); this.canaux.forEach((c, i) => this.son.copyToChannel(c, i)); }
     if (de >= this.son.duration - 0.02) de = 0;
     const s = (this.source = ctx.createBufferSource());
-    s.buffer = this.son; s.connect(ctx.destination);
+    s.buffer = this.son; s.connect(this.entree);
+    if (zone) { s.loop = true; s.loopStart = zone[0]; s.loopEnd = Math.min(zone[1], this.son.duration); }
     this.t0 = ctx.currentTime - de; this.fin = a ?? Infinity;
     s.onended = () => { if (this.source === s) { this.source = null; this.surFin(Math.min(this.fin, this.son?.duration || 0)); } };
-    s.start(0, de, a === undefined ? undefined : Math.max(0.02, a - de));
+    if (zone || a === undefined) s.start(0, de); else s.start(0, de, Math.max(0.02, a - de));
   }
-  position() { return this.source ? Math.max(0, Math.min(this.son.duration, this.ctx.currentTime - this.t0)) : null; }
-  stop() { const s = this.source; this.source = null; if (s) { s.onended = null; try { s.stop(); } catch { /* déjà arrêté */ } } }
+  position() {
+    if (!this.source) return null;
+    const t = this.ctx.currentTime - this.t0;
+    if (this.boucle) { const a = this.boucle[0], n = Math.min(this.boucle[1], this.son.duration) - a; return t < a + n ? Math.max(0, t) : a + ((t - a) % n); }
+    return Math.max(0, Math.min(this.son.duration, t));
+  }
+  stop() { const s = this.source; this.source = null; this.boucle = null; if (s) { s.onended = null; try { s.stop(); } catch { /* déjà arrêté */ } } }
   fermer() { this.stop(); void this.ctx?.close().catch(() => {}); this.ctx = null; }
 }

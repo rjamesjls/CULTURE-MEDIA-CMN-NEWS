@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FE, STYLES, NATUREL, niveau, crete, limiter, deesser, compresser, porte, traiter, mixer, filtre, passer } from '../../src/lib/antenne/voix/traitement.js';
+import { reglagesValides, filtresEq, reponse, actifs, baisseComp, reglageComp, FE, STYLES, NATUREL, niveau, crete, limiter, deesser, compresser, porte, traiter, mixer, filtre, passer } from '../../src/lib/antenne/voix/traitement.js';
 import { duree, couper, supprimer, taire, extraire, remplacer, volume, fondu, assembler, silences, joints } from '../../src/lib/antenne/voix/montage.js';
 
 const sinus = (f, s, g = 0.5) => Float32Array.from({ length: s * FE }, (_, i) => g * Math.sin((2 * Math.PI * f * i) / FE));
@@ -68,4 +68,18 @@ test('silences : raccourcis, la parole reste', () => {
   const x = new Float32Array(10 * FE), v = sinus(300, 2, 0.3); for (let i = 0; i < x.length; i++) x[i] = 0.001 * Math.sin(i * 2.1); x.set(v, FE); x.set(v, 6 * FE);
   const z = silences(x); assert.equal(z.length, 3); let l = [{ prise: 'a', de: 0, a: x.length }]; for (const [a, b] of z) l = supprimer(l, a, b);
   assert.ok(Math.abs(duree(l) / FE - (4 + 0.12 + 0.35 + 0.25)) < 0.05, duree(l) / FE); assert.deepEqual(silences(new Float32Array(FE)), []); assert.deepEqual(silences(sinus(300, 3)), []);
+});
+test('courbes affichées : exactement ce qui est appliqué', () => {
+  const r = reglagesValides({ ...NATUREL, grondement: true, graves: 6, mediums: -5, presence: 4, brillance: 3 });
+  for (const f of [40, 100, 450, 1000, 3300, 10000]) {
+    const x = sinus(f, 1, 0.1), y = x.slice(); for (const c of filtresEq(r)) passer(y, c);
+    assert.ok(Math.abs(dB(rms(y, 24000), rms(x, 24000)) - filtresEq(r).reduce((s, c) => s + reponse(c, f), 0)) < 0.15, `${f} Hz`);
+  }
+  assert.equal(filtresEq(actifs({ ...r, grondement: false, eteint: ['eq'] })).length, 0);
+  assert.ok(baisseComp(-10, reglageComp(1)) > 10 && baisseComp(-60, reglageComp(1)) === 0);
+});
+test('mesures : les aiguilles suivent les effets', () => {
+  const m = {}; traiter(voix(), { ...NATUREL, compression: 80, souffles: 60 }, m);
+  assert.ok(m.compression.some((v) => v > 3) && m.souffles.some((v) => v > 5) && m.deesseur.length === m.compression.length);
+  const n = {}; traiter(voix(), { ...NATUREL, eteint: ['compression', 'souffles', 'deesseur'] }, n); assert.deepEqual(n, {});
 });
