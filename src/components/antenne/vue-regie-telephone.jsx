@@ -3,6 +3,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import Camera from './camera';
+import ScenesDirect from './scenes-direct';
 import BarreLecture from './barre-lecture';
 import Emissions from './emissions';
 import Niveau from './niveau';
@@ -2708,6 +2709,7 @@ export default function VueRegieTelephone({ v }) {
           </div>
         </>
       )}
+      <ScenesDirect v={v} />
       {v.pret.voix && (
         <button
           className="micro"

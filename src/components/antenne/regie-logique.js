@@ -101,6 +101,7 @@ export default class RegieLogique extends Component {
     envoi: '',
     tel: false,
     vue: 'Antenne',
+    bas: 'Musique', // onglet ouvert sous les écrans, sur ordinateur
     reg: false,
     regB: false,
     monitor: false,
@@ -577,6 +578,16 @@ export default class RegieLogique extends Component {
     const { montage } = this.state;
     return { plateau, ...(!plateau.length && veutInvite(montage) ? { montage: null, sAnt: null } : {}) };
   }
+  // Scène envoyée au public d'un seul appui. Preview garde ce qui s'y préparait, et le titre en cours continue.
+  envoyerScene(x) {
+    const vrai = this.state;
+    /* eslint-disable react/no-direct-mutation-state -- calcul à blanc, comme si la scène était dans Preview */
+    this.state = { ...vrai, scene: x.id, prev: x.source, pre: null, posPre: null, ...(x.source === 'Caméra' ? { bs: x.bande } : {}) };
+    const { passerVite } = this.renderVals();
+    this.state = vrai;
+    /* eslint-enable react/no-direct-mutation-state */
+    passerVite();
+  }
   sortirInvite(identite) {
     api('/api/antenne/direct', 'POST', { action: 'sortir', identite }).catch((e) => this.setState({ avis: e.message }));
   }
@@ -612,7 +623,8 @@ export default class RegieLogique extends Component {
   // La caméra ne s'allume que si Preview ou l'antenne la montre.
   async suivreCamera() {
     const enCoulisses = () => !this.state.direct && this.state.coulisses && this.state.invites.length > 0;
-    const besoin = () => this.state.prev === 'Caméra' || (this.state.camera && this.state.direct) || enCoulisses();
+    // En direct, la caméra reste prête : revenir dessus est immédiat. Le public ne la reçoit que si elle est à l'antenne.
+    const besoin = () => this.state.prev === 'Caméra' || (this.state.direct && (this.state.camera || !!this.state.flux)) || enCoulisses();
     if (!besoin()) {
       this.emission.montrer(null);
       if (this.state.flux) {
@@ -1688,6 +1700,43 @@ export default class RegieLogique extends Component {
     const dans = (c, x) => (x >= c.a && x <= c.b) || Math.abs((c.a + c.b) / 2 - x) <= ed.total / 120;
     const cs = (ed && eT.coupes) || [],
       bs = (ed && eT.bips) || [];
+    // `vite` : la scène part au public sans toucher à Preview.
+    const passer = (vite) => {
+      if (pareil || sansInvite) return;
+      if (!vite) this.finEcoute();
+      const sansTitre = (prev === 'Caméra' && !(avecClip && clipT)) || prev === 'Écran';
+      if (!sansTitre && !ici) this.jouer(T.id, T.bib && { ...T, id: crypto.randomUUID(), bib: false });
+      // Preview reprend ce qui était à l'antenne, avec sa scène.
+      const avant = s.scenes.find((x) => x.id === s.sAnt && x.source === P);
+      // Scène en cours de modification : elle reste ouverte, prête à être changée pendant le direct.
+      const garder = !!sc && (s.sEdit || sc.id === s.sAnt);
+      this.setState({
+        ...(vite
+          ? {}
+          : {
+              prev: garder ? prev : P === 'Écran' && !avant ? 'Clip' : P,
+              scene: garder ? sc.id : avant ? avant.id : null,
+              sEdit: garder && s.sEdit,
+              edit: null,
+              pre: null,
+              posPre: null,
+            }),
+        m: s.m + 1,
+        sAnt: sc ? sc.id : null,
+        ecran: ecrP,
+        montage: mP,
+        defile: dP,
+        plateau: plateauP,
+        ...(sc ? { logo: sc.logo, mention: sc.mention } : {}),
+        ...(prev === 'Caméra'
+          ? { camera: true, video: true, direct: true, bAnt: bP }
+          : prev === 'Écran'
+            ? { video: true }
+            : prev === 'Clip'
+              ? { camera: false, video: true }
+              : { camera: false, video: false }),
+      });
+    };
     return {
       videoPublic: s.video,
       basculerVideo: () => set({ video: !s.video }),
@@ -1745,6 +1794,11 @@ export default class RegieLogique extends Component {
           actif = !!sc && sc.id === x.id,
           t = x.source === 'Écran' ? teinte(x) : { fond: '#030304', encre: '#FCC817' };
         return {
+          id: x.id,
+          antenne,
+          envoyer: () => this.envoyerScene(x),
+          // Une scène d'interview ne part pas sans invité.
+          sans: non || (x.source === 'Caméra' && !s.invites.length && veutInvite({ ...x, type: x.montage })),
           nom: x.nom || 'Sans nom',
           non,
           actif,
@@ -1777,7 +1831,7 @@ export default class RegieLogique extends Component {
           aide: 'Préparer la scène ' + (x.nom || 'sans nom') + (antenne ? ', à l’antenne' : ''),
           choisir: () => {
             this.finEcoute();
-            set({ scene: x.id, prev: x.source, sEdit: s.sEdit && s.scene === x.id, ...(x.source === 'Caméra' ? { bs: x.bande } : {}) });
+            set({ scene: x.id, prev: x.source, sEdit: s.bas === 'Scène' || (s.sEdit && s.scene === x.id), ...(x.source === 'Caméra' ? { bs: x.bande } : {}) });
           },
         };
       }),
@@ -1799,10 +1853,10 @@ export default class RegieLogique extends Component {
                 logo: s.logo,
                 mention: s.mention,
               };
-        set({ scenes: [...s.scenes, { ...x, id, nom: 'Scène ' + (s.scenes.length + 1) }], scene: id, prev: x.source, sEdit: true });
+        set({ scenes: [...s.scenes, { ...x, id, nom: 'Scène ' + (s.scenes.length + 1) }], scene: id, prev: x.source, sEdit: true, bas: 'Scène' });
       },
       sAModif: !!sc && !s.sEdit,
-      sModifier: () => set({ sEdit: true }),
+      sModifier: () => set({ sEdit: true, bas: 'Scène' }),
       sFermer: () => set({ sEdit: false }),
       sEdition: !!sc && s.sEdit,
       sSupprimer: () => set({ scenes: s.scenes.filter((x) => x.id !== sc.id), scene: null, sEdit: false, prev: s.prev === 'Écran' ? 'Clip' : s.prev }),
@@ -2093,38 +2147,8 @@ export default class RegieLogique extends Component {
       passerTexte: blanc,
       passerAide: pareil ? 'Déjà à l’antenne' : 'Passer à l’antenne. ' + effet,
       effet,
-      passer: () => {
-        if (pareil || sansInvite) return;
-        this.finEcoute();
-        const sansTitre = (prev === 'Caméra' && !(avecClip && clipT)) || prev === 'Écran';
-        if (!sansTitre && !ici) this.jouer(T.id, T.bib && { ...T, id: crypto.randomUUID(), bib: false });
-        // Preview reprend ce qui était à l'antenne, avec sa scène.
-        const avant = s.scenes.find((x) => x.id === s.sAnt && x.source === P);
-        // Scène en cours de modification : elle reste ouverte, prête à être changée pendant le direct.
-        const garder = !!sc && (s.sEdit || sc.id === s.sAnt);
-        this.setState({
-          prev: garder ? prev : P === 'Écran' && !avant ? 'Clip' : P,
-          scene: garder ? sc.id : avant ? avant.id : null,
-          sAnt: sc ? sc.id : null,
-          sEdit: garder && s.sEdit,
-          edit: null,
-          pre: null,
-          posPre: null,
-          m: s.m + 1,
-          ecran: ecrP,
-          montage: mP,
-          defile: dP,
-          plateau: plateauP,
-          ...(sc ? { logo: sc.logo, mention: sc.mention } : {}),
-          ...(prev === 'Caméra'
-            ? { camera: true, video: true, direct: true, bAnt: bP }
-            : prev === 'Écran'
-              ? { video: true }
-              : prev === 'Clip'
-                ? { camera: false, video: true }
-                : { camera: false, video: false }),
-        });
-      },
+      passerVite: () => passer(true),
+      passer: () => passer(false),
       vu:
         P === 'Écran'
           ? 'Le public voit ton carton'
@@ -2140,7 +2164,7 @@ export default class RegieLogique extends Component {
       cPos: this.duree(s.pos),
       cDuree: this.duree(s.cours.sec),
       deplacer: (e) => set({ jr: null, pos: Math.min(+e.target.value, s.cours.sec - 1) }),
-      lire: () => (s.cours.vide ? set({ ajout: true }) : set({ lecture: !s.lecture })),
+      lire: () => (s.cours.vide ? set({ ajout: true, bas: 'Musique' }) : set({ lecture: !s.lecture })),
       stop: () => set({ lecture: false, pos: 0 }),
       suivant: () => this.avancer(false),
       precedent: () => this.reculer(),
@@ -2568,6 +2592,15 @@ export default class RegieLogique extends Component {
       envoi: s.envoi,
       avis: s.avis,
       fermerAvis: () => set({ avis: '' }),
+      bas: s.bas,
+      ongletsBas: [
+        ['Musique', 'Musique'],
+        ['Invités', s.invites.length ? `Invités (${s.invites.length})` : 'Invités'],
+        ['Scène', 'Modifier la scène'],
+        ['Bandes', 'Bandes et logo'],
+        ['Son', 'Son'],
+        ['Émissions', 'Émissions'],
+      ].map(([cle, nom]) => ({ cle, nom, actif: s.bas === cle, choisir: () => set({ bas: cle, ...(cle === 'Scène' && sc ? { sEdit: true } : {}) }) })),
       onglets: Object.keys(ONGLETS).map((n) => ({
         nom: n,
         d: ONGLETS[n],

@@ -3,6 +3,8 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import Camera from './camera';
+import { CartesScenes } from './scenes-direct';
+import MicroIcone from './micro-icone';
 import BarreLecture from './barre-lecture';
 import Emissions from './emissions';
 import Niveau from './niveau';
@@ -446,83 +448,8 @@ export default function VueRegie({ v }) {
         </header>
         <BarreLecture v={v} />
       </div>
-      <main style={{ padding: '28px max(4vw, 16px) 44px', display: 'flex', flexWrap: 'wrap', gap: '24px', alignItems: 'flex-start' }}>
-        {v.pret.voix && (
-          <>
-            <section style={{ flex: '1 1 100%', minWidth: '0' }}>
-              <button
-                onPointerDown={v.boutonBas}
-                onPointerUp={v.boutonHaut}
-                onPointerCancel={v.boutonAnnule}
-                onClick={v.boutonClavier}
-                aria-pressed={v.parle}
-                style={{
-                  boxSizing: 'border-box',
-                  width: '100%',
-                  minHeight: '132px',
-                  padding: '20px 28px',
-                  border: '0',
-                  borderRadius: '26px',
-                  background: v.pFond,
-                  color: v.pTexte,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '24px',
-                  textAlign: 'left',
-                  touchAction: 'none',
-                  userSelect: 'none',
-                }}
-              >
-                <svg
-                  aria-hidden="true"
-                  width="64"
-                  height="64"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={v.pTexte}
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  style={{ flex: 'none' }}
-                >
-                  <rect x="9" y="2.5" width="6" height="12" rx="3" />
-                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3.5" />
-                </svg>
-                <span style={{ minWidth: '0' }}>
-                  <span
-                    style={{
-                      display: 'block',
-                      fontFamily: 'Montserrat, sans-serif',
-                      fontWeight: '900',
-                      fontStyle: 'italic',
-                      fontSize: '38px',
-                      lineHeight: '1.1',
-                      letterSpacing: '-0.03em',
-                    }}
-                  >
-                    {v.pNom}
-                  </span>
-                  <span style={{ display: 'block', fontSize: '17px', fontWeight: '500', marginTop: '4px' }}>{v.pAide}</span>
-                </span>
-              </button>
-            </section>
-          </>
-        )}
-        <section
-          aria-label="Écrans"
-          style={{
-            boxSizing: 'border-box',
-            flex: '1 1 100%',
-            minWidth: '0',
-            borderRadius: '22px',
-            background: '#1B1C25',
-            padding: '20px 22px 22px',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))',
-            gap: '24px',
-          }}
-        >
+      <main className="regie-corps">
+        <div className="cockpit">
           <div style={{ minWidth: '0' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '2px 16px', marginBottom: '10px' }}>
               <h2
@@ -708,7 +635,7 @@ export default function VueRegie({ v }) {
                 <>
                   <div
                     aria-hidden="true"
-                    style={{ boxSizing: 'border-box', height: '100%', padding: '40px 36px', display: 'flex', alignItems: 'center', gap: '5px' }}
+                    style={{ boxSizing: 'border-box', height: '100%', padding: '9% 8%', display: 'flex', alignItems: 'center', gap: '5px' }}
                   >
                     {v.pBarres.map((b, i_b) => (
                       <Fragment key={i_b}>
@@ -719,14 +646,15 @@ export default function VueRegie({ v }) {
                 </>
               )}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+
+            <div className="cockpit-outils">
               <div role="group" aria-label="Préécoute au casque" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <button
                   onClick={v.preLire}
                   aria-pressed={v.preLit}
                   style={{
                     flex: 'none',
-                    minHeight: '56px',
+                    minHeight: '48px',
                     padding: '0 22px',
                     border: '0',
                     borderRadius: '14px',
@@ -761,7 +689,7 @@ export default function VueRegie({ v }) {
                   style={{
                     flex: 'none',
                     width: '56px',
-                    minHeight: '56px',
+                    minHeight: '48px',
                     padding: '0',
                     border: '0',
                     borderRadius: '14px',
@@ -788,76 +716,7 @@ export default function VueRegie({ v }) {
                 />
                 <span style={{ flex: 'none', fontSize: '14px', fontWeight: '600', minWidth: '96px', textAlign: 'right' }}>{v.preTemps}</span>
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: '600', fontSize: '16px' }}>
-                Volume casque
-                <input
-                  id="volume-casque"
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={v.volPre}
-                  onChange={v.reglerPre}
-                  style={{ flex: '1', minWidth: '0', height: '44px', margin: '0', accentColor: '#A5A2FF' }}
-                />
-                <span style={{ flex: '0 0 50px', textAlign: 'right' }}>{v.volPre} %</span>
-              </label>
-              {v.depOk && (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <label htmlFor="depart" style={{ flex: '1', minWidth: '0', fontWeight: '600', fontSize: '16px', lineHeight: '1.25' }}>
-                      Départ à l’antenne
-                    </label>
-                    <input
-                      id="depart"
-                      type="text"
-                      inputMode="numeric"
-                      value={v.depTexte}
-                      onChange={v.depEcrire}
-                      onBlur={v.depValider}
-                      onKeyDown={v.depTouche}
-                      aria-label="Départ à l’antenne, minutes et secondes"
-                      style={{
-                        flex: 'none',
-                        boxSizing: 'border-box',
-                        width: '92px',
-                        height: '48px',
-                        padding: '0 6px',
-                        border: '0',
-                        borderRadius: '12px',
-                        background: '#FFFFFF',
-                        color: '#030304',
-                        fontFamily: 'Poppins, sans-serif',
-                        fontSize: '16px',
-                        fontWeight: '600',
-                        textAlign: 'center',
-                      }}
-                    />
-                    <button
-                      onClick={v.depIci}
-                      style={{
-                        flex: 'none',
-                        minHeight: '48px',
-                        padding: '0 18px',
-                        border: '0',
-                        borderRadius: '12px',
-                        background: '#FCC817',
-                        color: '#030304',
-                        fontWeight: '600',
-                        fontSize: '16px',
-                      }}
-                    >
-                      Partir d’ici
-                    </button>
-                  </div>
-                </>
-              )}
-              {v.depNon && (
-                <>
-                  <div style={{ minHeight: '48px', display: 'flex', alignItems: 'center', color: '#D6D7E0', fontSize: '15px', lineHeight: '1.35' }}>
-                    Pour choisir le départ, clique sur un titre qui n’est pas encore lancé.
-                  </div>
-                </>
-              )}
+
               <div role="group" aria-label="Image à préparer dans Preview" style={{ display: 'flex', gap: '8px' }}>
                 {v.sources.map((x, i_x) => (
                   <Fragment key={i_x}>
@@ -867,7 +726,7 @@ export default function VueRegie({ v }) {
                       disabled={x.non}
                       style={{
                         flex: '1',
-                        minHeight: '56px',
+                        minHeight: '44px',
                         padding: '0 6px',
                         border: '0',
                         borderRadius: '14px',
@@ -881,29 +740,6 @@ export default function VueRegie({ v }) {
                     </button>
                   </Fragment>
                 ))}
-              </div>
-              <button
-                onClick={v.passer}
-                disabled={v.pareil}
-                aria-label={v.passerAide}
-                style={{
-                  boxSizing: 'border-box',
-                  width: '100%',
-                  minHeight: '60px',
-                  padding: '0 16px',
-                  fontSize: '18px',
-                  border: '0',
-                  borderRadius: '14px',
-                  background: v.passerFond,
-                  color: v.passerTexte,
-                  fontFamily: 'Poppins, sans-serif',
-                  fontWeight: '600',
-                }}
-              >
-                {v.passerNom}
-              </button>
-              <div aria-live="polite" style={{ fontSize: '15px', color: '#D6D7E0' }}>
-                {v.effet} La préécoute s’entend dans ton casque, jamais dans le direct.
               </div>
             </div>
           </div>
@@ -1120,7 +956,7 @@ export default function VueRegie({ v }) {
                 <>
                   <div
                     aria-hidden="true"
-                    style={{ boxSizing: 'border-box', height: '100%', padding: '40px 36px', display: 'flex', alignItems: 'center', gap: '5px' }}
+                    style={{ boxSizing: 'border-box', height: '100%', padding: '9% 8%', display: 'flex', alignItems: 'center', gap: '5px' }}
                   >
                     {v.aBarres.map((b, i_b) => (
                       <Fragment key={i_b}>
@@ -1131,14 +967,15 @@ export default function VueRegie({ v }) {
                 </>
               )}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+
+            <div className="cockpit-outils">
               <button
                 onClick={v.basculerVideo}
                 aria-pressed={v.videoPublic}
                 style={{
                   boxSizing: 'border-box',
                   width: '100%',
-                  minHeight: '56px',
+                  minHeight: '48px',
                   padding: '0 16px',
                   border: '0',
                   borderRadius: '14px',
@@ -1169,6 +1006,7 @@ export default function VueRegie({ v }) {
                   <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: v.vFond }}></span>
                 </span>
               </button>
+
               <MicrosInvites v={v} />
               {v.inverser && (
                 <button type="button" className="micro-invite" data-inverser="" onClick={v.inverser}>
@@ -1176,710 +1014,1295 @@ export default function VueRegie({ v }) {
                   <b>Inverser</b>
                 </button>
               )}
-              {v.pret.enregistrement && (
-                <>
-                  <button
-                    onClick={v.enregistrer}
-                    aria-pressed={v.enr}
-                    style={{
-                      boxSizing: 'border-box',
-                      width: '100%',
-                      minHeight: '56px',
-                      padding: '0 18px',
-                      border: '0',
-                      borderRadius: '14px',
-                      background: v.eFond,
-                      color: v.eTexte,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '12px',
-                      fontWeight: '600',
-                    }}
-                  >
-                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" style={{ flex: 'none' }}>
-                      <path d={v.eIcone} fill={v.eRond} />
-                    </svg>
-                    <span>{v.eNom}</span>
-                  </button>
-                </>
-              )}
-              <div style={{ borderRadius: '16px', background: '#2A2B36', padding: '14px 16px 10px' }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '2px 16px' }}>
-                  <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '18px' }}>Le direct dans ton casque</div>
-                  <div aria-live="polite" style={{ fontWeight: '600', color: v.dirTexte }}>
-                    {v.dirEtat}
-                  </div>
-                </div>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: '600', marginTop: '6px' }}>
-                  <span style={{ flex: '0 1 190px', lineHeight: '1.3' }}>Pendant la préécoute</span>
-                  <input
-                    id="volume-direct-casque"
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={v.volDir}
-                    onChange={v.reglerDir}
-                    style={{ flex: '1', minWidth: '0', height: '44px', margin: '0', accentColor: '#FCC817' }}
-                  />
-                  <span style={{ flex: '0 0 56px', textAlign: 'right' }}>{v.volDirNom}</span>
-                </label>
-                <label className="casque">
-                  <input type="checkbox" checked={v.casque} onChange={v.casqueBascule} />
-                  <span>
-                    <b>J’ai un casque</b>
-                    Coche pour t’entendre parler sur la musique. Sans casque, tout se coupe quand tu parles, pour éviter l’écho.
-                  </span>
-                </label>
-                {v.casque && (
-                  <label className="casque">
-                    <span style={{ flex: '0 1 120px' }}>
-                      <b>Ma voix</b>
-                    </span>
-                    <input
-                      className="casque-volume"
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={v.volMoi}
-                      onChange={v.reglerMoi}
-                      aria-label="Ma voix dans le casque"
-                    />
-                    <span style={{ flex: '0 0 50px', textAlign: 'right' }}>{v.volMoi ? v.volMoi + ' %' : 'Coupée'}</span>
-                  </label>
-                )}
-
-                <div style={{ fontSize: '15px', color: '#D6D7E0' }}>Pour toi seulement : le public entend toujours le direct normalement.</div>
-              </div>
             </div>
           </div>
-        </section>
-        <section
-          aria-label="Scènes"
-          style={{ boxSizing: 'border-box', flex: '1 1 100%', minWidth: '0', borderRadius: '22px', background: '#1B1C25', padding: '20px 22px 22px' }}
-        >
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px 20px', marginBottom: '14px' }}>
-            <div>
-              <h2 style={{ margin: '0', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Scènes</h2>
-              <div style={{ fontSize: '15px', color: '#D6D7E0' }}>Clique sur une scène pour la préparer dans Preview, puis passe à l’antenne.</div>
-            </div>
-            {v.sAModif && (
-              <>
-                <button
-                  onClick={v.sModifier}
-                  style={{
-                    flex: 'none',
-                    minHeight: '48px',
-                    padding: '0 20px',
-                    border: '0',
-                    borderRadius: '12px',
-                    fontWeight: '600',
-                    fontSize: '16px',
-                    background: '#3A3B48',
-                    color: '#FFFFFF',
-                  }}
-                >
-                  Modifier « {v.sNom} »
-                </button>
-              </>
+          <div className="cockpit-cote">
+            {v.pret.voix && (
+              <button
+                className="cockpit-parler"
+                onPointerDown={v.boutonBas}
+                onPointerUp={v.boutonHaut}
+                onPointerCancel={v.boutonAnnule}
+                onClick={v.boutonClavier}
+                aria-pressed={v.parle}
+                style={{ background: v.pFond, color: v.pTexte }}
+              >
+                <MicroIcone ouvert taille={44} />
+                <b>{v.pNom}</b>
+                <span>{v.pAide}</span>
+              </button>
             )}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
-            {v.scenes.map((x, i_x) => (
-              <Fragment key={i_x}>
-                <button
-                  onClick={x.choisir}
-                  aria-pressed={x.actif}
-                  disabled={x.non}
-                  aria-label={x.aide}
-                  style={{
-                    boxSizing: 'border-box',
-                    minWidth: '0',
-                    padding: '5px',
-                    border: `3px solid ${x.cadre}`,
-                    borderRadius: '16px',
-                    background: '#2A2B36',
-                    color: '#FFFFFF',
-                    textAlign: 'left',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      boxSizing: 'border-box',
-                      width: '100%',
-                      aspectRatio: '16 / 9',
-                      borderRadius: '9px',
-                      overflow: 'hidden',
-                      padding: '6px 10px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: x.fond,
-                      color: x.encre,
-                      fontFamily: 'Montserrat, sans-serif',
-                      fontWeight: '900',
-                      fontStyle: 'italic',
-                      fontSize: '15px',
-                      lineHeight: '1.1',
-                      letterSpacing: '-0.02em',
-                      textAlign: 'center',
-                      overflowWrap: 'anywhere',
-                    }}
-                  >
-                    {x.dessin && (
-                      <>
-                        <svg
-                          width="38"
-                          height="38"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke={x.encre}
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d={x.icone} />
-                        </svg>
-                      </>
-                    )}
-                    {x.titre}
-                  </span>
-                  <span style={{ padding: '0 5px', fontWeight: '600', fontSize: '16px', lineHeight: '1.25', overflowWrap: 'anywhere' }}>{x.nom}</span>
-                  <span style={{ padding: '0 5px 4px', fontSize: '14px', lineHeight: '1.25', color: x.etatC }}>{x.etat}</span>
-                </button>
-              </Fragment>
-            ))}
             <button
-              onClick={v.sNouvelle}
-              style={{
-                boxSizing: 'border-box',
-                minWidth: '0',
-                minHeight: '120px',
-                padding: '10px',
-                border: '2px dashed #FCC817',
-                borderRadius: '16px',
-                background: 'transparent',
-                color: '#FCC817',
-                fontWeight: '600',
-                fontSize: '16px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
+              className="cockpit-passer"
+              onClick={v.passer}
+              disabled={v.pareil}
+              aria-label={v.passerAide}
+              style={{ background: v.passerFond, color: v.passerTexte }}
             >
-              <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FCC817" strokeWidth="2.4" strokeLinecap="round">
-                <path d="M12 5V19M5 12H19" />
-              </svg>
-              Nouvelle scène
+              {v.passerNom}
             </button>
+            <p aria-live="polite">{v.effet}</p>
           </div>
-          {v.sEdition && <EditeurScene v={v} />}
-        </section>
-        <Invites v={v} /> {v.pret.camera && habillage}
-        <section style={{ boxSizing: 'border-box', flex: '1 1 100%', minWidth: '0', borderRadius: '22px', background: '#1B1C25', padding: '20px 22px' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px 20px', marginBottom: '10px' }}>
-            <h2 style={{ margin: '0', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Timeline</h2>
-            <div style={{ fontSize: '15px', color: '#D6D7E0' }}>{v.reste}</div>
-          </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            <div tabIndex="0" aria-label="Timeline des titres" style={{ flex: '1', minWidth: '0', overflowX: 'auto', paddingBottom: '4px' }}>
-              <div style={{ position: 'relative', minWidth: v.largeur, paddingTop: '12px' }}>
-                <div style={{ display: 'flex', gap: '3px' }}>
-                  {v.blocs.map((k, i_k) => (
-                    <Fragment key={i_k}>
-                      <button
-                        onPointerDown={k.prise}
-                        onPointerMove={k.glisse}
-                        onPointerUp={k.lache}
-                        onPointerCancel={k.annule}
-                        onClick={k.clavier}
-                        aria-pressed={k.choisi}
-                        aria-label={k.aide}
-                        style={{
-                          position: 'relative',
-                          zIndex: k.z,
-                          transform: k.t,
-                          outlineOffset: '-4px',
-                          touchAction: 'none',
-                          userSelect: 'none',
-                          cursor: k.curseur,
-                          flex: k.taille,
-                          marginLeft: k.recul,
-                          minWidth: '36px',
-                          height: '84px',
-                          padding: '0',
-                          border: '0',
-                          borderRadius: '10px',
-                          background: k.fond,
-                          color: k.texte,
-                          textAlign: 'left',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          justifyContent: 'center',
-                          gap: '4px',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        <span
-                          style={{
-                            margin: '0 12px',
-                            fontFamily: 'Montserrat, sans-serif',
-                            fontWeight: '800',
-                            fontSize: '15px',
-                            lineHeight: '1.2',
-                            maxHeight: '36px',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          {k.nom}
-                        </span>
-                        <span style={{ margin: '0 12px', fontSize: '14px', whiteSpace: 'nowrap' }}>{k.quand}</span>
-                        {k.gauche && (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              style={{
-                                position: 'absolute',
-                                top: '0',
-                                bottom: '0',
-                                left: '0',
-                                width: '16px',
-                                cursor: 'ew-resize',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            ></span>
-                          </>
-                        )}
-                        {k.droite && (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              style={{
-                                position: 'absolute',
-                                top: '0',
-                                bottom: '0',
-                                right: '0',
-                                width: '16px',
-                                cursor: 'ew-resize',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            ></span>
-                          </>
-                        )}
-                      </button>
-                    </Fragment>
-                  ))}
+        </div>
+        <CartesScenes v={v} />
+        <div className="regie-onglets" role="tablist" aria-label="Réglages de la régie">
+          {v.ongletsBas.map((o) => (
+            <button key={o.nom} role="tab" id={`onglet-${o.cle}`} aria-selected={o.actif} aria-controls="regie-bas" onClick={o.choisir}>
+              {o.nom}
+            </button>
+          ))}
+        </div>
+        <div id="regie-bas" role="tabpanel" aria-labelledby={`onglet-${v.bas}`} className="regie-bas">
+          {v.bas === 'Musique' && (
+            <>
+              <section style={{ boxSizing: 'border-box', flex: '1 1 100%', minWidth: '0', borderRadius: '22px', background: '#1B1C25', padding: '20px 22px' }}>
+                <div
+                  style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px 20px', marginBottom: '10px' }}
+                >
+                  <h2 style={{ margin: '0', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Timeline</h2>
+                  <div style={{ fontSize: '15px', color: '#D6D7E0' }}>{v.reste}</div>
                 </div>
-                <div style={{ position: 'relative', height: '50px' }}>
-                  {v.jonctions.map((j, i_j) => (
-                    <Fragment key={i_j}>
-                      <button
-                        onClick={j.ouvrir}
-                        aria-expanded={j.ouvert}
-                        aria-label={j.aide}
-                        title={j.aide}
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <div tabIndex="0" aria-label="Timeline des titres" style={{ flex: '1', minWidth: '0', overflowX: 'auto', paddingBottom: '4px' }}>
+                    <div style={{ position: 'relative', minWidth: v.largeur, paddingTop: '12px' }}>
+                      <div style={{ display: 'flex', gap: '3px' }}>
+                        {v.blocs.map((k, i_k) => (
+                          <Fragment key={i_k}>
+                            <button
+                              onPointerDown={k.prise}
+                              onPointerMove={k.glisse}
+                              onPointerUp={k.lache}
+                              onPointerCancel={k.annule}
+                              onClick={k.clavier}
+                              aria-pressed={k.choisi}
+                              aria-label={k.aide}
+                              style={{
+                                position: 'relative',
+                                zIndex: k.z,
+                                transform: k.t,
+                                outlineOffset: '-4px',
+                                touchAction: 'none',
+                                userSelect: 'none',
+                                cursor: k.curseur,
+                                flex: k.taille,
+                                marginLeft: k.recul,
+                                minWidth: '36px',
+                                height: '84px',
+                                padding: '0',
+                                border: '0',
+                                borderRadius: '10px',
+                                background: k.fond,
+                                color: k.texte,
+                                textAlign: 'left',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                justifyContent: 'center',
+                                gap: '4px',
+                                overflow: 'hidden',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  margin: '0 12px',
+                                  fontFamily: 'Montserrat, sans-serif',
+                                  fontWeight: '800',
+                                  fontSize: '15px',
+                                  lineHeight: '1.2',
+                                  maxHeight: '36px',
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                {k.nom}
+                              </span>
+                              <span style={{ margin: '0 12px', fontSize: '14px', whiteSpace: 'nowrap' }}>{k.quand}</span>
+                              {k.gauche && (
+                                <>
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      position: 'absolute',
+                                      top: '0',
+                                      bottom: '0',
+                                      left: '0',
+                                      width: '16px',
+                                      cursor: 'ew-resize',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                    }}
+                                  ></span>
+                                </>
+                              )}
+                              {k.droite && (
+                                <>
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      position: 'absolute',
+                                      top: '0',
+                                      bottom: '0',
+                                      right: '0',
+                                      width: '16px',
+                                      cursor: 'ew-resize',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                    }}
+                                  ></span>
+                                </>
+                              )}
+                            </button>
+                          </Fragment>
+                        ))}
+                      </div>
+                      <div style={{ position: 'relative', height: '50px' }}>
+                        {v.jonctions.map((j, i_j) => (
+                          <Fragment key={i_j}>
+                            <button
+                              onClick={j.ouvrir}
+                              aria-expanded={j.ouvert}
+                              aria-label={j.aide}
+                              title={j.aide}
+                              style={{
+                                position: 'absolute',
+                                top: '5px',
+                                left: j.x,
+                                marginLeft: '-20px',
+                                width: '40px',
+                                height: '40px',
+                                padding: '0',
+                                border: '0',
+                                borderRadius: '50%',
+                                background: j.fond,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <svg
+                                aria-hidden="true"
+                                width="22"
+                                height="22"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke={j.trait}
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                style={{ flex: 'none' }}
+                              >
+                                <path d={j.icone} />
+                              </svg>
+                            </button>
+                          </Fragment>
+                        ))}
+                      </div>
+                      <div
+                        aria-hidden="true"
                         style={{
                           position: 'absolute',
-                          top: '5px',
-                          left: j.x,
-                          marginLeft: '-20px',
-                          width: '40px',
-                          height: '40px',
-                          padding: '0',
-                          border: '0',
-                          borderRadius: '50%',
-                          background: j.fond,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
+                          top: '0',
+                          height: '24px',
+                          left: v.aiguille,
+                          width: '4px',
+                          marginLeft: '-2px',
+                          borderRadius: '2px',
+                          background: '#E30613',
                         }}
-                      >
-                        <svg
-                          aria-hidden="true"
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke={j.trait}
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          style={{ flex: 'none' }}
-                        >
-                          <path d={j.icone} />
-                        </svg>
-                      </button>
-                    </Fragment>
-                  ))}
-                </div>
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    top: '0',
-                    height: '24px',
-                    left: v.aiguille,
-                    width: '4px',
-                    marginLeft: '-2px',
-                    borderRadius: '2px',
-                    background: '#E30613',
-                  }}
-                ></div>
-                {v.glisseEnCours && (
-                  <>
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        position: 'absolute',
-                        zIndex: '3',
-                        top: '6px',
-                        height: '96px',
-                        left: v.insertion,
-                        width: '6px',
-                        marginLeft: '-4px',
-                        borderRadius: '3px',
-                        background: '#FFFFFF',
-                      }}
-                    ></div>
-                  </>
-                )}
-              </div>
-            </div>
-            <button
-              onClick={v.ouvrirAjout}
-              aria-expanded={v.ajout}
-              aria-label="Ajouter un son à la timeline"
-              style={{
-                flex: 'none',
-                width: '72px',
-                height: '84px',
-                marginTop: '12px',
-                padding: '0',
-                border: '2px dashed #FCC817',
-                borderRadius: '10px',
-                background: '#1B1C25',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" stroke="#FCC817" strokeWidth="4" strokeLinecap="round">
-                <path d="M13 3V23M3 13H23" />
-              </svg>
-            </button>
-          </div>
-          <div aria-live="polite">
-            {v.aSupprime && (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    marginTop: '10px',
-                    padding: '6px 6px 6px 16px',
-                    borderRadius: '14px',
-                    background: '#FFFFFF',
-                    color: '#030304',
-                    fontWeight: '600',
-                    fontSize: '15px',
-                  }}
-                >
-                  <span>{v.nomSupprime} supprimé de la timeline</span>
-                  <button
-                    onClick={v.remettre}
-                    style={{
-                      flex: 'none',
-                      minHeight: '44px',
-                      padding: '0 18px',
-                      border: '0',
-                      borderRadius: '10px',
-                      background: '#030304',
-                      color: '#FFFFFF',
-                      fontWeight: '600',
-                      fontSize: '15px',
-                    }}
-                  >
-                    Annuler
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-          {v.trOuvert && (
-            <>
-              <div style={{ marginTop: '12px', border: '2px solid #FCC817', borderRadius: '16px', background: '#2A2B36', padding: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ minWidth: '0' }}>
-                    <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '20px', lineHeight: '1.25' }}>Transition</div>
-                    <div style={{ color: '#D6D7E0', fontSize: '15px' }}>{v.trEntre}</div>
+                      ></div>
+                      {v.glisseEnCours && (
+                        <>
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              position: 'absolute',
+                              zIndex: '3',
+                              top: '6px',
+                              height: '96px',
+                              left: v.insertion,
+                              width: '6px',
+                              marginLeft: '-4px',
+                              borderRadius: '3px',
+                              background: '#FFFFFF',
+                            }}
+                          ></div>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <button
-                    onClick={v.trFermer}
+                    onClick={v.ouvrirAjout}
+                    aria-expanded={v.ajout}
+                    aria-label="Ajouter un son à la timeline"
                     style={{
                       flex: 'none',
-                      minHeight: '44px',
-                      padding: '0 16px',
-                      border: '0',
-                      borderRadius: '22px',
-                      background: '#030304',
-                      color: '#FFFFFF',
-                      fontWeight: '600',
-                      fontSize: '15px',
+                      width: '72px',
+                      height: '84px',
+                      marginTop: '12px',
+                      padding: '0',
+                      border: '2px dashed #FCC817',
+                      borderRadius: '10px',
+                      background: '#1B1C25',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                     }}
                   >
-                    Fermer
+                    <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" stroke="#FCC817" strokeWidth="4" strokeLinecap="round">
+                      <path d="M13 3V23M3 13H23" />
+                    </svg>
                   </button>
                 </div>
-                <div role="group" aria-label="Type de transition" style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
-                  {v.trTypes.map((x, i_x) => (
-                    <Fragment key={i_x}>
-                      <button
-                        onClick={x.choisir}
-                        aria-pressed={x.actif}
+                <div aria-live="polite">
+                  {v.aSupprime && (
+                    <>
+                      <div
                         style={{
-                          flex: '1',
-                          minHeight: '52px',
-                          padding: '0 6px',
-                          border: '0',
-                          borderRadius: '14px',
-                          background: x.fond,
-                          color: x.texte,
                           display: 'flex',
-                          flexWrap: 'wrap',
                           alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0 8px',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          marginTop: '10px',
+                          padding: '6px 6px 6px 16px',
+                          borderRadius: '14px',
+                          background: '#FFFFFF',
+                          color: '#030304',
                           fontWeight: '600',
-                          fontSize: '16px',
+                          fontSize: '15px',
                         }}
                       >
-                        <svg
-                          aria-hidden="true"
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke={x.texte}
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          style={{ flex: 'none' }}
+                        <span>{v.nomSupprime} supprimé de la timeline</span>
+                        <button
+                          onClick={v.remettre}
+                          style={{
+                            flex: 'none',
+                            minHeight: '44px',
+                            padding: '0 18px',
+                            border: '0',
+                            borderRadius: '10px',
+                            background: '#030304',
+                            color: '#FFFFFF',
+                            fontWeight: '600',
+                            fontSize: '15px',
+                          }}
                         >
-                          <path d={x.icone} />
-                        </svg>
-                        {x.nom}
-                      </button>
-                    </Fragment>
-                  ))}
+                          Annuler
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
-                {v.trFondu && (
+                {v.trOuvert && (
                   <>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px', fontWeight: '600' }}>
-                      Durée
-                      <input
-                        id="duree-fondu"
-                        type="range"
-                        min="1"
-                        max="12"
-                        value={v.trSec}
-                        onChange={v.trRegler}
-                        style={{ flex: '1', minWidth: '0', height: '44px', margin: '0', accentColor: '#FCC817' }}
-                      />
-                      <span style={{ flex: '0 0 48px', textAlign: 'right' }}>{v.trSec} s</span>
-                    </label>
+                    <div style={{ marginTop: '12px', border: '2px solid #FCC817', borderRadius: '16px', background: '#2A2B36', padding: '16px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ minWidth: '0' }}>
+                          <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '20px', lineHeight: '1.25' }}>Transition</div>
+                          <div style={{ color: '#D6D7E0', fontSize: '15px' }}>{v.trEntre}</div>
+                        </div>
+                        <button
+                          onClick={v.trFermer}
+                          style={{
+                            flex: 'none',
+                            minHeight: '44px',
+                            padding: '0 16px',
+                            border: '0',
+                            borderRadius: '22px',
+                            background: '#030304',
+                            color: '#FFFFFF',
+                            fontWeight: '600',
+                            fontSize: '15px',
+                          }}
+                        >
+                          Fermer
+                        </button>
+                      </div>
+                      <div role="group" aria-label="Type de transition" style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
+                        {v.trTypes.map((x, i_x) => (
+                          <Fragment key={i_x}>
+                            <button
+                              onClick={x.choisir}
+                              aria-pressed={x.actif}
+                              style={{
+                                flex: '1',
+                                minHeight: '52px',
+                                padding: '0 6px',
+                                border: '0',
+                                borderRadius: '14px',
+                                background: x.fond,
+                                color: x.texte,
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '0 8px',
+                                fontWeight: '600',
+                                fontSize: '16px',
+                              }}
+                            >
+                              <svg
+                                aria-hidden="true"
+                                width="22"
+                                height="22"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke={x.texte}
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                style={{ flex: 'none' }}
+                              >
+                                <path d={x.icone} />
+                              </svg>
+                              {x.nom}
+                            </button>
+                          </Fragment>
+                        ))}
+                      </div>
+                      {v.trFondu && (
+                        <>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px', fontWeight: '600' }}>
+                            Durée
+                            <input
+                              id="duree-fondu"
+                              type="range"
+                              min="1"
+                              max="12"
+                              value={v.trSec}
+                              onChange={v.trRegler}
+                              style={{ flex: '1', minWidth: '0', height: '44px', margin: '0', accentColor: '#FCC817' }}
+                            />
+                            <span style={{ flex: '0 0 48px', textAlign: 'right' }}>{v.trSec} s</span>
+                          </label>
+                        </>
+                      )}
+                      {v.trJingle && (
+                        <>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
+                            {v.jingles.map((g, i_g) => (
+                              <Fragment key={i_g}>
+                                <button
+                                  onClick={g.choisir}
+                                  aria-pressed={g.actif}
+                                  style={{
+                                    minHeight: '46px',
+                                    padding: '0 16px',
+                                    border: '0',
+                                    borderRadius: '23px',
+                                    background: g.fond,
+                                    color: g.texte,
+                                    fontWeight: '600',
+                                    fontSize: '15px',
+                                  }}
+                                >
+                                  {g.nom}
+                                </button>
+                              </Fragment>
+                            ))}
+                            <label
+                              style={{
+                                position: 'relative',
+                                minHeight: '46px',
+                                boxSizing: 'border-box',
+                                padding: '0 16px',
+                                border: '2px dashed #FCC817',
+                                borderRadius: '23px',
+                                color: '#FCC817',
+                                display: 'flex',
+                                alignItems: 'center',
+                                fontWeight: '600',
+                                fontSize: '15px',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Importer un jingle
+                              <input
+                                type="file"
+                                accept="audio/*,video/*"
+                                onChange={v.importerJingle}
+                                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', opacity: '0', cursor: 'pointer' }}
+                              />
+                            </label>
+                          </div>
+                        </>
+                      )}
+                      <div style={{ marginTop: '10px', fontSize: '15px', color: '#D6D7E0' }}>{v.trPhrase}</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '12px' }}>
+                        <button
+                          onClick={v.trEcouter}
+                          aria-pressed={v.trLit}
+                          style={{
+                            flex: '1 1 190px',
+                            minHeight: '50px',
+                            padding: '0 14px',
+                            border: '0',
+                            borderRadius: '14px',
+                            background: '#0D069B',
+                            color: '#FFFFFF',
+                            fontWeight: '600',
+                            fontSize: '16px',
+                          }}
+                        >
+                          {v.trEcouterNom}
+                        </button>
+                        <button
+                          onClick={v.trPartout}
+                          style={{
+                            flex: '1 1 190px',
+                            minHeight: '50px',
+                            padding: '0 14px',
+                            border: '2px solid #FFFFFF',
+                            borderRadius: '14px',
+                            background: '#2A2B36',
+                            color: '#FFFFFF',
+                            fontWeight: '600',
+                            fontSize: '16px',
+                          }}
+                        >
+                          {v.trPartoutNom}
+                        </button>
+                      </div>
+                    </div>
                   </>
                 )}
-                {v.trJingle && (
+                {v.ajout && (
                   <>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
-                      {v.jingles.map((g, i_g) => (
-                        <Fragment key={i_g}>
+                    <div style={{ marginTop: '14px', border: '2px solid #FCC817', borderRadius: '16px', background: '#2A2B36', padding: '16px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '20px', lineHeight: '1.25' }}>Ajouter un son</div>
+                        <button
+                          onClick={v.fermerAjout}
+                          style={{
+                            flex: 'none',
+                            minHeight: '44px',
+                            padding: '0 16px',
+                            border: '0',
+                            borderRadius: '22px',
+                            background: '#030304',
+                            color: '#FFFFFF',
+                            fontWeight: '600',
+                            fontSize: '15px',
+                          }}
+                        >
+                          Fermer
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '14px' }}>
+                        <input
+                          type="search"
+                          aria-label="Chercher dans la bibliothèque"
+                          placeholder="Chercher un titre ou un artiste"
+                          value={v.cherche}
+                          onChange={v.chercher}
+                          style={{
+                            flex: '1 1 220px',
+                            minWidth: '0',
+                            boxSizing: 'border-box',
+                            height: '50px',
+                            padding: '0 16px',
+                            border: '0',
+                            borderRadius: '12px',
+                            background: '#FFFFFF',
+                            color: '#030304',
+                            fontFamily: 'Poppins, sans-serif',
+                            fontSize: '16px',
+                          }}
+                        />
+                        <label
+                          style={{
+                            flex: '1 1 180px',
+                            minHeight: '50px',
+                            boxSizing: 'border-box',
+                            padding: '0 16px',
+                            borderRadius: '12px',
+                            background: '#FCC817',
+                            color: '#030304',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+                            position: 'relative',
+                          }}
+                        >
+                          Importer un fichier
+                          <input
+                            type="file"
+                            multiple
+                            accept="audio/*,video/*"
+                            onChange={v.importer}
+                            style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', opacity: '0', cursor: 'pointer' }}
+                          />
+                        </label>
+                      </div>
+                      <div aria-live="polite" style={{ fontSize: '15px', color: '#FCC817', fontWeight: '600' }}>
+                        {v.aNote && (
+                          <>
+                            <div style={{ marginTop: '10px' }}>{v.note}</div>
+                          </>
+                        )}
+                      </div>
+                      <div tabIndex="0" aria-label="Bibliothèque" style={{ marginTop: '10px', maxHeight: '300px', overflowY: 'auto' }}>
+                        {v.biblio.map((b, i_b) => (
+                          <Fragment key={i_b}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: '60px', borderTop: '1px solid #4A4B5A' }}>
+                              <div style={{ flex: '1', minWidth: '0' }}>
+                                <div style={{ fontWeight: '600', lineHeight: '1.3' }}>{b.nom}</div>
+                                <div style={{ fontSize: '14px', color: '#D6D7E0' }}>{b.info}</div>
+                              </div>
+                              <button
+                                onClick={b.ecouter}
+                                aria-pressed={b.lit}
+                                aria-label={b.aideCasque}
+                                style={{
+                                  flex: 'none',
+                                  width: '44px',
+                                  height: '44px',
+                                  padding: '0',
+                                  border: '0',
+                                  borderRadius: '12px',
+                                  background: '#0D069B',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <svg
+                                  aria-hidden="true"
+                                  width="24"
+                                  height="24"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="#FFFFFF"
+                                  strokeWidth="2.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  style={{ flex: 'none' }}
+                                >
+                                  <path d={b.casque} />
+                                </svg>
+                              </button>
+                              <button
+                                onClick={b.ajouter}
+                                aria-label={b.aide}
+                                style={{
+                                  flex: 'none',
+                                  minHeight: '44px',
+                                  padding: '0 16px',
+                                  marginRight: '8px',
+                                  border: '0',
+                                  borderRadius: '22px',
+                                  background: b.fond,
+                                  color: b.texte,
+                                  fontWeight: '600',
+                                  fontSize: '15px',
+                                }}
+                              >
+                                {b.bouton}
+                              </button>
+                            </div>
+                          </Fragment>
+                        ))}
+                        {v.biblioVide && (
+                          <>
+                            <p style={{ margin: '14px 0', color: '#D6D7E0' }}>Aucun titre trouvé dans la bibliothèque.</p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+                <p style={{ margin: '10px 0 0', fontSize: '15px', color: '#D6D7E0' }}>
+                  Tire le bord d’un morceau pour le réduire ou le rallonger. Attrape-le au milieu pour le déplacer. Clique dessus pour le modifier : ça ne le
+                  lance pas. Le rond entre deux morceaux règle la transition.
+                </p>
+                {v.edition && (
+                  <>
+                    <div style={{ marginTop: '16px', border: '2px solid #FFFFFF', borderRadius: '16px', background: '#2A2B36', padding: '16px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ minWidth: '0' }}>
+                          <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '20px', lineHeight: '1.25' }}>{v.morceau}</div>
+                          <div style={{ color: '#D6D7E0', fontSize: '15px' }}>{v.eInfo}</div>
+                        </div>
+                        <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
+                          {v.eLancable && (
+                            <>
+                              <button
+                                onClick={v.supprimer}
+                                aria-label="Supprimer ce son de la timeline"
+                                style={{
+                                  minHeight: '44px',
+                                  padding: '0 16px',
+                                  border: '0',
+                                  borderRadius: '22px',
+                                  background: '#E30613',
+                                  color: '#FFFFFF',
+                                  fontWeight: '600',
+                                  fontSize: '15px',
+                                }}
+                              >
+                                Supprimer
+                              </button>
+                            </>
+                          )}
                           <button
-                            onClick={g.choisir}
-                            aria-pressed={g.actif}
+                            onClick={v.fermer}
                             style={{
-                              minHeight: '46px',
+                              minHeight: '44px',
                               padding: '0 16px',
                               border: '0',
-                              borderRadius: '23px',
-                              background: g.fond,
-                              color: g.texte,
+                              borderRadius: '22px',
+                              background: '#030304',
+                              color: '#FFFFFF',
                               fontWeight: '600',
                               fontSize: '15px',
                             }}
                           >
-                            {g.nom}
+                            Fermer
                           </button>
-                        </Fragment>
-                      ))}
-                      <label
+                        </div>
+                      </div>
+                      <div style={{ marginTop: '14px', fontSize: '15px', color: '#D6D7E0' }}>
+                        Clique sur l’onde pour faire apparaître la sélection, puis tire les poignées. Clique encore pour l’enlever.
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        onPointerDown={v.ondeBas}
+                        onPointerMove={v.ondeBouge}
+                        onPointerUp={v.ondeHaut}
+                        onPointerCancel={v.ondeAnnule}
                         style={{
                           position: 'relative',
-                          minHeight: '46px',
-                          boxSizing: 'border-box',
-                          padding: '0 16px',
-                          border: '2px dashed #FCC817',
-                          borderRadius: '23px',
-                          color: '#FCC817',
                           display: 'flex',
                           alignItems: 'center',
-                          fontWeight: '600',
-                          fontSize: '15px',
-                          cursor: 'pointer',
+                          gap: '2px',
+                          height: '112px',
+                          margin: '14px 0 16px',
+                          cursor: 'crosshair',
+                          touchAction: 'pan-y',
+                          userSelect: 'none',
                         }}
                       >
-                        Importer un jingle
-                        <input
-                          type="file"
-                          accept="audio/*,video/*"
-                          onChange={v.importerJingle}
-                          style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', opacity: '0', cursor: 'pointer' }}
-                        />
-                      </label>
+                        {v.enSel && (
+                          <>
+                            <div
+                              style={{
+                                position: 'absolute',
+                                top: '0',
+                                bottom: '0',
+                                left: v.pA,
+                                width: v.pL,
+                                background: 'rgba(255,255,255,0.22)',
+                                pointerEvents: 'none',
+                              }}
+                            ></div>
+                            <div
+                              style={{
+                                position: 'absolute',
+                                zIndex: '2',
+                                top: '-6px',
+                                bottom: '-6px',
+                                left: v.pA,
+                                width: '4px',
+                                marginLeft: '-2px',
+                                borderRadius: '2px',
+                                background: '#FFFFFF',
+                                pointerEvents: 'none',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  left: '-12px',
+                                  top: '50%',
+                                  marginTop: '-20px',
+                                  boxSizing: 'border-box',
+                                  width: '28px',
+                                  height: '40px',
+                                  borderRadius: '10px',
+                                  border: '3px solid #030304',
+                                  background: '#FFFFFF',
+                                }}
+                              ></div>
+                            </div>
+                            <div
+                              style={{
+                                position: 'absolute',
+                                zIndex: '2',
+                                top: '-6px',
+                                bottom: '-6px',
+                                left: v.pB,
+                                width: '4px',
+                                marginLeft: '-2px',
+                                borderRadius: '2px',
+                                background: '#FFFFFF',
+                                pointerEvents: 'none',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  left: '-12px',
+                                  top: '50%',
+                                  marginTop: '-20px',
+                                  boxSizing: 'border-box',
+                                  width: '28px',
+                                  height: '40px',
+                                  borderRadius: '10px',
+                                  border: '3px solid #030304',
+                                  background: '#FFFFFF',
+                                }}
+                              ></div>
+                            </div>
+                          </>
+                        )}
+                        {v.aCurseur && (
+                          <>
+                            <div
+                              style={{
+                                position: 'absolute',
+                                zIndex: '1',
+                                top: '-8px',
+                                bottom: '-8px',
+                                left: v.pC,
+                                width: '2px',
+                                marginLeft: '-1px',
+                                background: '#A5A2FF',
+                                pointerEvents: 'none',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  left: '-6px',
+                                  top: '-6px',
+                                  width: '14px',
+                                  height: '14px',
+                                  borderRadius: '50%',
+                                  background: '#A5A2FF',
+                                }}
+                              ></div>
+                            </div>
+                          </>
+                        )}
+                        {v.enEcoute && (
+                          <>
+                            <div
+                              style={{
+                                position: 'absolute',
+                                zIndex: '1',
+                                top: '-4px',
+                                bottom: '-4px',
+                                left: v.tete,
+                                width: '4px',
+                                marginLeft: '-2px',
+                                borderRadius: '2px',
+                                background: '#FFFFFF',
+                              }}
+                            ></div>
+                          </>
+                        )}
+                        {v.onde.map((o, i_o) => (
+                          <Fragment key={i_o}>
+                            <div style={{ flex: '1', minWidth: '0', height: o.h, borderRadius: '3px', background: o.c }}></div>
+                          </Fragment>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px', marginBottom: '10px', fontSize: '15px', fontWeight: '500' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#FCC817' }}></span>Jaune : on
+                          l’entend
+                        </span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#E30613' }}></span>Rouge : coupé
+                        </span>
+                        {v.aBips && (
+                          <>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#A5A2FF' }}></span>Bleu : bip
+                            </span>
+                          </>
+                        )}
+                        {v.enSel && (
+                          <>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#FFFFFF' }}></span>Blanc : ta
+                              sélection
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <button
+                        onClick={v.ecouter}
+                        aria-pressed={v.enEcoute}
+                        style={{
+                          width: '100%',
+                          minHeight: '54px',
+                          margin: '4px 0 6px',
+                          padding: '0 14px',
+                          border: '0',
+                          borderRadius: '14px',
+                          background: v.cFond,
+                          color: v.cTexte,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '12px',
+                          fontWeight: '600',
+                        }}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          width="26"
+                          height="26"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke={v.cTexte}
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          style={{ flex: 'none' }}
+                        >
+                          <path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1ZM20 14h-3v6h2a1 1 0 0 0 1-1Z" />
+                        </svg>
+                        {v.cBouton}
+                      </button>
+                      <div style={{ marginBottom: '12px', fontSize: '15px', color: '#D6D7E0' }}>
+                        Dans ton casque seulement : le public continue d’entendre la radio.
+                      </div>
+                      {v.enSel && (
+                        <>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '4px 28px' }}>
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>
+                                <label htmlFor="coupe-debut" style={{ flex: '1' }}>
+                                  De
+                                </label>
+                                <button
+                                  onClick={v.aMoins}
+                                  aria-label="De, un dixième de seconde avant"
+                                  style={{
+                                    width: '44px',
+                                    height: '44px',
+                                    border: '0',
+                                    borderRadius: '12px',
+                                    background: '#030304',
+                                    color: '#FCC817',
+                                    fontSize: '24px',
+                                    lineHeight: '1',
+                                  }}
+                                >
+                                  −
+                                </button>
+                                <span style={{ flex: '0 0 74px', textAlign: 'center' }}>{v.eDebut}</span>
+                                <button
+                                  onClick={v.aPlus}
+                                  aria-label="De, un dixième de seconde après"
+                                  style={{
+                                    width: '44px',
+                                    height: '44px',
+                                    border: '0',
+                                    borderRadius: '12px',
+                                    background: '#030304',
+                                    color: '#FCC817',
+                                    fontSize: '24px',
+                                    lineHeight: '1',
+                                  }}
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <input
+                                id="coupe-debut"
+                                type="range"
+                                min="0"
+                                max={v.eTotal}
+                                step="0.1"
+                                value={v.eA}
+                                onChange={v.setA}
+                                style={{ display: 'block', boxSizing: 'border-box', width: '100%', height: '40px', margin: '0', accentColor: '#FFFFFF' }}
+                              />
+                            </div>
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>
+                                <label htmlFor="coupe-fin" style={{ flex: '1' }}>
+                                  Jusqu’à
+                                </label>
+                                <button
+                                  onClick={v.bMoins}
+                                  aria-label="Jusqu’à, un dixième de seconde avant"
+                                  style={{
+                                    width: '44px',
+                                    height: '44px',
+                                    border: '0',
+                                    borderRadius: '12px',
+                                    background: '#030304',
+                                    color: '#FCC817',
+                                    fontSize: '24px',
+                                    lineHeight: '1',
+                                  }}
+                                >
+                                  −
+                                </button>
+                                <span style={{ flex: '0 0 74px', textAlign: 'center' }}>{v.eFin}</span>
+                                <button
+                                  onClick={v.bPlus}
+                                  aria-label="Jusqu’à, un dixième de seconde après"
+                                  style={{
+                                    width: '44px',
+                                    height: '44px',
+                                    border: '0',
+                                    borderRadius: '12px',
+                                    background: '#030304',
+                                    color: '#FCC817',
+                                    fontSize: '24px',
+                                    lineHeight: '1',
+                                  }}
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <input
+                                id="coupe-fin"
+                                type="range"
+                                min="0"
+                                max={v.eTotal}
+                                step="0.1"
+                                value={v.eB}
+                                onChange={v.setB}
+                                style={{ display: 'block', boxSizing: 'border-box', width: '100%', height: '40px', margin: '0', accentColor: '#FFFFFF' }}
+                              />
+                            </div>
+                          </div>
+                        </>
+                      )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '12px' }}>
+                        <button
+                          onClick={v.appliquer}
+                          style={{
+                            flex: '1 1 200px',
+                            minHeight: '54px',
+                            padding: '0 14px',
+                            border: '0',
+                            borderRadius: '27px',
+                            background: '#FCC817',
+                            color: '#030304',
+                            fontWeight: '600',
+                          }}
+                        >
+                          {v.apNom}
+                        </button>
+                        {v.enSel && (
+                          <>
+                            <button
+                              onClick={v.biper}
+                              style={{
+                                flex: '1 1 200px',
+                                minHeight: '54px',
+                                padding: '0 14px',
+                                border: '0',
+                                borderRadius: '27px',
+                                background: '#A5A2FF',
+                                color: '#030304',
+                                fontWeight: '600',
+                              }}
+                            >
+                              Mettre un bip dessus
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      <div style={{ marginTop: '14px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', margin: '0 0 8px' }}>
+                          <button
+                            onClick={v.moinsDebut}
+                            style={{
+                              flex: '1 1 150px',
+                              minHeight: '50px',
+                              padding: '0 10px',
+                              border: '0',
+                              borderRadius: '14px',
+                              background: '#030304',
+                              color: '#FCC817',
+                              fontWeight: '600',
+                              fontSize: '15px',
+                            }}
+                          >
+                            Enlever 10 s au début
+                          </button>
+                          <button
+                            onClick={v.moinsFin}
+                            style={{
+                              flex: '1 1 150px',
+                              minHeight: '50px',
+                              padding: '0 10px',
+                              border: '0',
+                              borderRadius: '14px',
+                              background: '#030304',
+                              color: '#FCC817',
+                              fontWeight: '600',
+                              fontSize: '15px',
+                            }}
+                          >
+                            Enlever 10 s à la fin
+                          </button>
+                        </div>
+                      </div>
+                      {v.aCoupes && (
+                        <>
+                          <div style={{ marginBottom: '4px' }}>
+                            <div style={{ fontWeight: '600', marginBottom: '8px' }}>Passages modifiés</div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                              {v.coupes.map((q, i_q) => (
+                                <Fragment key={i_q}>
+                                  <button
+                                    onClick={q.rendre}
+                                    aria-label={q.aide}
+                                    style={{
+                                      minHeight: '44px',
+                                      padding: '0 14px',
+                                      border: '0',
+                                      borderRadius: '22px',
+                                      background: q.fond,
+                                      color: q.texte,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '10px',
+                                      fontWeight: '600',
+                                      fontSize: '15px',
+                                    }}
+                                  >
+                                    {q.nom}
+                                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" stroke={q.texte} strokeWidth="2.6" strokeLinecap="round">
+                                      <path d="M2 2L12 12M12 2L2 12" />
+                                    </svg>
+                                  </button>
+                                </Fragment>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                      {v.aBips && (
+                        <>
+                          <div
+                            style={{
+                              marginTop: '12px',
+                              borderRadius: '14px',
+                              background: '#1B1C25',
+                              padding: '8px 14px',
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                              gap: '4px 16px',
+                            }}
+                          >
+                            <label style={{ flex: '1 1 240px', display: 'flex', alignItems: 'center', gap: '12px', fontWeight: '600' }}>
+                              Volume du bip
+                              <input
+                                id="volume-bip"
+                                type="range"
+                                min="0"
+                                max="100"
+                                value={v.volBip}
+                                onChange={v.reglerBip}
+                                style={{ flex: '1', minWidth: '0', height: '44px', accentColor: '#A5A2FF' }}
+                              />
+                              <span style={{ flex: '0 0 46px', textAlign: 'right' }}>{v.volBip} %</span>
+                            </label>
+                            <button
+                              onClick={v.testerBip}
+                              style={{
+                                minHeight: '44px',
+                                padding: '0 18px',
+                                border: '2px solid #A5A2FF',
+                                borderRadius: '22px',
+                                background: '#1B1C25',
+                                color: '#A5A2FF',
+                                fontWeight: '600',
+                                fontSize: '15px',
+                              }}
+                            >
+                              Tester le bip
+                            </button>
+                          </div>
+                        </>
+                      )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '12px' }}>
+                        <button
+                          onClick={v.entier}
+                          style={{
+                            flex: '1 1 150px',
+                            minHeight: '50px',
+                            padding: '0 14px',
+                            border: '2px solid #FFFFFF',
+                            borderRadius: '25px',
+                            background: '#2A2B36',
+                            color: '#FFFFFF',
+                            fontWeight: '600',
+                            fontSize: '15px',
+                          }}
+                        >
+                          Remettre en entier
+                        </button>
+                        {v.eLancable && (
+                          <>
+                            <button
+                              onClick={v.eLancer}
+                              style={{
+                                flex: '1 1 150px',
+                                minHeight: '50px',
+                                padding: '0 14px',
+                                border: '2px solid #0D069B',
+                                borderRadius: '25px',
+                                background: '#0D069B',
+                                color: '#FFFFFF',
+                                fontWeight: '600',
+                                fontSize: '15px',
+                              }}
+                            >
+                              Lancer maintenant
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </>
                 )}
-                <div style={{ marginTop: '10px', fontSize: '15px', color: '#D6D7E0' }}>{v.trPhrase}</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '12px' }}>
-                  <button
-                    onClick={v.trEcouter}
-                    aria-pressed={v.trLit}
+              </section>
+
+              <section style={{ flex: '1 1 360px', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                <div style={{ borderRadius: '22px', background: '#FCC817', color: '#030304', padding: '22px' }}>
+                  <h2 style={{ margin: '0 0 6px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Musique à l’antenne</h2>
+                  <div
                     style={{
-                      flex: '1 1 190px',
-                      minHeight: '50px',
-                      padding: '0 14px',
-                      border: '0',
-                      borderRadius: '14px',
-                      background: '#0D069B',
-                      color: '#FFFFFF',
-                      fontWeight: '600',
-                      fontSize: '16px',
+                      fontFamily: 'Montserrat, sans-serif',
+                      fontWeight: '900',
+                      fontStyle: 'italic',
+                      fontSize: '32px',
+                      lineHeight: '1.1',
+                      letterSpacing: '-0.03em',
                     }}
                   >
-                    {v.trEcouterNom}
-                  </button>
+                    {v.cNom}
+                  </div>
+                  <div style={{ fontWeight: '500' }}>{v.cInfo}</div>
+                  <div style={{ marginTop: '14px', borderRadius: '16px', background: '#030304' }}>
+                    <div
+                      aria-hidden="true"
+                      style={{ boxSizing: 'border-box', height: '72px', padding: '12px 14px', display: 'flex', alignItems: 'center', gap: '3px' }}
+                    >
+                      {v.barres.map((b, i_b) => (
+                        <Fragment key={i_b}>
+                          <div ref={b.ref} style={{ flex: '1', minWidth: '0', height: b.h, borderRadius: '99px', background: b.c }}></div>
+                        </Fragment>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ fontWeight: '600', marginTop: '16px', marginBottom: '6px' }}>Boucle</div>
+                  <div role="group" aria-label="Mode boucle" style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+                    {v.boucles.map((b, i_b) => (
+                      <Fragment key={i_b}>
+                        <button
+                          onClick={b.choisir}
+                          aria-pressed={b.actif}
+                          style={{
+                            flex: `${b.l} 1 0`,
+                            minWidth: '0',
+                            minHeight: '50px',
+                            padding: '0 6px',
+                            border: '2px solid #030304',
+                            borderRadius: '14px',
+                            background: b.fond,
+                            color: b.texte,
+                            fontWeight: '600',
+                            fontSize: '14px',
+                            lineHeight: '1.2',
+                          }}
+                        >
+                          {b.nom}
+                        </button>
+                      </Fragment>
+                    ))}
+                  </div>
+                  {v.parSelection && (
+                    <>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: '44px', marginBottom: '6px', fontWeight: '500' }}>
+                        <input
+                          id="coche-cours"
+                          type="checkbox"
+                          checked={v.cCoche}
+                          onChange={v.cCocher}
+                          style={{ flex: 'none', width: '24px', height: '24px', accentColor: '#030304' }}
+                        />
+                        Garder ce titre dans la boucle
+                      </label>
+                    </>
+                  )}
                   <button
-                    onClick={v.trPartout}
+                    aria-pressed={v.alea}
+                    onClick={v.melanger}
                     style={{
-                      flex: '1 1 190px',
+                      width: '100%',
                       minHeight: '50px',
-                      padding: '0 14px',
-                      border: '2px solid #FFFFFF',
-                      borderRadius: '14px',
-                      background: '#2A2B36',
-                      color: '#FFFFFF',
-                      fontWeight: '600',
-                      fontSize: '16px',
-                    }}
-                  >
-                    {v.trPartoutNom}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-          {v.ajout && (
-            <>
-              <div style={{ marginTop: '14px', border: '2px solid #FCC817', borderRadius: '16px', background: '#2A2B36', padding: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '20px', lineHeight: '1.25' }}>Ajouter un son</div>
-                  <button
-                    onClick={v.fermerAjout}
-                    style={{
-                      flex: 'none',
-                      minHeight: '44px',
-                      padding: '0 16px',
-                      border: '0',
-                      borderRadius: '22px',
-                      background: '#030304',
-                      color: '#FFFFFF',
+                      padding: '0 10px',
+                      border: '2px solid #030304',
+                      borderRadius: '25px',
+                      background: v.aFond,
+                      color: v.aTexte,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
                       fontWeight: '600',
                       fontSize: '15px',
                     }}
                   >
-                    Fermer
+                    <svg
+                      aria-hidden="true"
+                      width="24"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke={v.aTexte}
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+                    </svg>
+                    {v.aNom}
                   </button>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '14px' }}>
-                  <input
-                    type="search"
-                    aria-label="Chercher dans la bibliothèque"
-                    placeholder="Chercher un titre ou un artiste"
-                    value={v.cherche}
-                    onChange={v.chercher}
-                    style={{
-                      flex: '1 1 220px',
-                      minWidth: '0',
-                      boxSizing: 'border-box',
-                      height: '50px',
-                      padding: '0 16px',
-                      border: '0',
-                      borderRadius: '12px',
-                      background: '#FFFFFF',
-                      color: '#030304',
-                      fontFamily: 'Poppins, sans-serif',
-                      fontSize: '16px',
-                    }}
-                  />
-                  <label
-                    style={{
-                      flex: '1 1 180px',
-                      minHeight: '50px',
-                      boxSizing: 'border-box',
-                      padding: '0 16px',
-                      borderRadius: '12px',
-                      background: '#FCC817',
-                      color: '#030304',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      position: 'relative',
-                    }}
-                  >
-                    Importer un fichier
-                    <input
-                      type="file"
-                      multiple
-                      accept="audio/*,video/*"
-                      onChange={v.importer}
-                      style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', opacity: '0', cursor: 'pointer' }}
-                    />
-                  </label>
-                </div>
-                <div aria-live="polite" style={{ fontSize: '15px', color: '#FCC817', fontWeight: '600' }}>
-                  {v.aNote && (
+                  {v.silence && (
                     <>
-                      <div style={{ marginTop: '10px' }}>{v.note}</div>
+                      <p style={{ margin: '12px 0 0', fontWeight: '600' }}>{v.sansSon}</p>
                     </>
                   )}
-                </div>
-                <div tabIndex="0" aria-label="Bibliothèque" style={{ marginTop: '10px', maxHeight: '300px', overflowY: 'auto' }}>
-                  {v.biblio.map((b, i_b) => (
-                    <Fragment key={i_b}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: '60px', borderTop: '1px solid #4A4B5A' }}>
+                  <h2 style={{ margin: '24px 0 12px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>File d’attente</h2>
+                  {v.file.map((t, i_t) => (
+                    <Fragment key={i_t}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '56px', borderTop: '1px solid #A57F00' }}>
+                        {v.parSelection && (
+                          <>
+                            <input
+                              id={t.champ}
+                              type="checkbox"
+                              checked={t.coche}
+                              onChange={t.cocher}
+                              aria-label={t.aideCoche}
+                              style={{ flex: 'none', width: '24px', height: '24px', margin: '0 4px 0 0', accentColor: '#030304' }}
+                            />
+                          </>
+                        )}
                         <div style={{ flex: '1', minWidth: '0' }}>
-                          <div style={{ fontWeight: '600', lineHeight: '1.3' }}>{b.nom}</div>
-                          <div style={{ fontSize: '14px', color: '#D6D7E0' }}>{b.info}</div>
+                          <div style={{ fontWeight: '600', lineHeight: '1.3' }}>{t.nom}</div>
+                          <div style={{ fontSize: '14px' }}>{t.info}</div>
                         </div>
                         <button
-                          onClick={b.ecouter}
-                          aria-pressed={b.lit}
-                          aria-label={b.aideCasque}
+                          onClick={t.ecouter}
+                          aria-pressed={t.lit}
+                          aria-label={t.aideCasque}
                           style={{
                             flex: 'none',
                             width: '44px',
@@ -1905,908 +2328,317 @@ export default function VueRegie({ v }) {
                             strokeLinejoin="round"
                             style={{ flex: 'none' }}
                           >
-                            <path d={b.casque} />
+                            <path d={t.casque} />
                           </svg>
                         </button>
                         <button
-                          onClick={b.ajouter}
-                          aria-label={b.aide}
+                          onClick={t.monter}
+                          aria-label="Passer plus tôt"
                           style={{
                             flex: 'none',
-                            minHeight: '44px',
-                            padding: '0 16px',
-                            marginRight: '8px',
+                            width: '44px',
+                            height: '44px',
                             border: '0',
-                            borderRadius: '22px',
-                            background: b.fond,
-                            color: b.texte,
-                            fontWeight: '600',
-                            fontSize: '15px',
+                            borderRadius: '12px',
+                            background: '#030304',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
-                          {b.bouton}
+                          <svg
+                            aria-hidden="true"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 20 20"
+                            fill="none"
+                            stroke="#FCC817"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M4 12L10 6L16 12" />
+                          </svg>
                         </button>
-                      </div>
-                    </Fragment>
-                  ))}
-                  {v.biblioVide && (
-                    <>
-                      <p style={{ margin: '14px 0', color: '#D6D7E0' }}>Aucun titre trouvé dans la bibliothèque.</p>
-                    </>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-          <p style={{ margin: '10px 0 0', fontSize: '15px', color: '#D6D7E0' }}>
-            Tire le bord d’un morceau pour le réduire ou le rallonger. Attrape-le au milieu pour le déplacer. Clique dessus pour le modifier : ça ne le lance
-            pas. Le rond entre deux morceaux règle la transition.
-          </p>
-          {v.edition && (
-            <>
-              <div style={{ marginTop: '16px', border: '2px solid #FFFFFF', borderRadius: '16px', background: '#2A2B36', padding: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ minWidth: '0' }}>
-                    <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '20px', lineHeight: '1.25' }}>{v.morceau}</div>
-                    <div style={{ color: '#D6D7E0', fontSize: '15px' }}>{v.eInfo}</div>
-                  </div>
-                  <div style={{ flex: 'none', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
-                    {v.eLancable && (
-                      <>
                         <button
-                          onClick={v.supprimer}
-                          aria-label="Supprimer ce son de la timeline"
+                          onClick={t.retirer}
+                          aria-label="Retirer"
                           style={{
-                            minHeight: '44px',
-                            padding: '0 16px',
+                            flex: 'none',
+                            width: '44px',
+                            height: '44px',
                             border: '0',
-                            borderRadius: '22px',
-                            background: '#E30613',
-                            color: '#FFFFFF',
-                            fontWeight: '600',
-                            fontSize: '15px',
+                            borderRadius: '12px',
+                            background: '#030304',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
-                          Supprimer
+                          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round">
+                            <path d="M5 5L15 15M15 5L5 15" />
+                          </svg>
                         </button>
-                      </>
-                    )}
-                    <button
-                      onClick={v.fermer}
-                      style={{
-                        minHeight: '44px',
-                        padding: '0 16px',
-                        border: '0',
-                        borderRadius: '22px',
-                        background: '#030304',
-                        color: '#FFFFFF',
-                        fontWeight: '600',
-                        fontSize: '15px',
-                      }}
-                    >
-                      Fermer
-                    </button>
-                  </div>
-                </div>
-                <div style={{ marginTop: '14px', fontSize: '15px', color: '#D6D7E0' }}>
-                  Clique sur l’onde pour faire apparaître la sélection, puis tire les poignées. Clique encore pour l’enlever.
-                </div>
-                <div
-                  aria-hidden="true"
-                  onPointerDown={v.ondeBas}
-                  onPointerMove={v.ondeBouge}
-                  onPointerUp={v.ondeHaut}
-                  onPointerCancel={v.ondeAnnule}
-                  style={{
-                    position: 'relative',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '2px',
-                    height: '112px',
-                    margin: '14px 0 16px',
-                    cursor: 'crosshair',
-                    touchAction: 'pan-y',
-                    userSelect: 'none',
-                  }}
-                >
-                  {v.enSel && (
-                    <>
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '0',
-                          bottom: '0',
-                          left: v.pA,
-                          width: v.pL,
-                          background: 'rgba(255,255,255,0.22)',
-                          pointerEvents: 'none',
-                        }}
-                      ></div>
-                      <div
-                        style={{
-                          position: 'absolute',
-                          zIndex: '2',
-                          top: '-6px',
-                          bottom: '-6px',
-                          left: v.pA,
-                          width: '4px',
-                          marginLeft: '-2px',
-                          borderRadius: '2px',
-                          background: '#FFFFFF',
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <div
-                          style={{
-                            position: 'absolute',
-                            left: '-12px',
-                            top: '50%',
-                            marginTop: '-20px',
-                            boxSizing: 'border-box',
-                            width: '28px',
-                            height: '40px',
-                            borderRadius: '10px',
-                            border: '3px solid #030304',
-                            background: '#FFFFFF',
-                          }}
-                        ></div>
                       </div>
-                      <div
-                        style={{
-                          position: 'absolute',
-                          zIndex: '2',
-                          top: '-6px',
-                          bottom: '-6px',
-                          left: v.pB,
-                          width: '4px',
-                          marginLeft: '-2px',
-                          borderRadius: '2px',
-                          background: '#FFFFFF',
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <div
-                          style={{
-                            position: 'absolute',
-                            left: '-12px',
-                            top: '50%',
-                            marginTop: '-20px',
-                            boxSizing: 'border-box',
-                            width: '28px',
-                            height: '40px',
-                            borderRadius: '10px',
-                            border: '3px solid #030304',
-                            background: '#FFFFFF',
-                          }}
-                        ></div>
-                      </div>
-                    </>
-                  )}
-                  {v.aCurseur && (
-                    <>
-                      <div
-                        style={{
-                          position: 'absolute',
-                          zIndex: '1',
-                          top: '-8px',
-                          bottom: '-8px',
-                          left: v.pC,
-                          width: '2px',
-                          marginLeft: '-1px',
-                          background: '#A5A2FF',
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <div
-                          style={{ position: 'absolute', left: '-6px', top: '-6px', width: '14px', height: '14px', borderRadius: '50%', background: '#A5A2FF' }}
-                        ></div>
-                      </div>
-                    </>
-                  )}
-                  {v.enEcoute && (
-                    <>
-                      <div
-                        style={{
-                          position: 'absolute',
-                          zIndex: '1',
-                          top: '-4px',
-                          bottom: '-4px',
-                          left: v.tete,
-                          width: '4px',
-                          marginLeft: '-2px',
-                          borderRadius: '2px',
-                          background: '#FFFFFF',
-                        }}
-                      ></div>
-                    </>
-                  )}
-                  {v.onde.map((o, i_o) => (
-                    <Fragment key={i_o}>
-                      <div style={{ flex: '1', minWidth: '0', height: o.h, borderRadius: '3px', background: o.c }}></div>
                     </Fragment>
                   ))}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px', marginBottom: '10px', fontSize: '15px', fontWeight: '500' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#FCC817' }}></span>Jaune : on l’entend
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#E30613' }}></span>Rouge : coupé
-                  </span>
-                  {v.aBips && (
-                    <>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#A5A2FF' }}></span>Bleu : bip
-                      </span>
-                    </>
-                  )}
-                  {v.enSel && (
-                    <>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span aria-hidden="true" style={{ width: '16px', height: '16px', borderRadius: '4px', background: '#FFFFFF' }}></span>Blanc : ta
-                        sélection
-                      </span>
-                    </>
-                  )}
-                </div>
-                <button
-                  onClick={v.ecouter}
-                  aria-pressed={v.enEcoute}
-                  style={{
-                    width: '100%',
-                    minHeight: '54px',
-                    margin: '4px 0 6px',
-                    padding: '0 14px',
-                    border: '0',
-                    borderRadius: '14px',
-                    background: v.cFond,
-                    color: v.cTexte,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '12px',
-                    fontWeight: '600',
-                  }}
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="26"
-                    height="26"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke={v.cTexte}
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{ flex: 'none' }}
-                  >
-                    <path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1ZM20 14h-3v6h2a1 1 0 0 0 1-1Z" />
-                  </svg>
-                  {v.cBouton}
-                </button>
-                <div style={{ marginBottom: '12px', fontSize: '15px', color: '#D6D7E0' }}>
-                  Dans ton casque seulement : le public continue d’entendre la radio.
-                </div>
-                {v.enSel && (
-                  <>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '4px 28px' }}>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>
-                          <label htmlFor="coupe-debut" style={{ flex: '1' }}>
-                            De
-                          </label>
-                          <button
-                            onClick={v.aMoins}
-                            aria-label="De, un dixième de seconde avant"
-                            style={{
-                              width: '44px',
-                              height: '44px',
-                              border: '0',
-                              borderRadius: '12px',
-                              background: '#030304',
-                              color: '#FCC817',
-                              fontSize: '24px',
-                              lineHeight: '1',
-                            }}
-                          >
-                            −
-                          </button>
-                          <span style={{ flex: '0 0 74px', textAlign: 'center' }}>{v.eDebut}</span>
-                          <button
-                            onClick={v.aPlus}
-                            aria-label="De, un dixième de seconde après"
-                            style={{
-                              width: '44px',
-                              height: '44px',
-                              border: '0',
-                              borderRadius: '12px',
-                              background: '#030304',
-                              color: '#FCC817',
-                              fontSize: '24px',
-                              lineHeight: '1',
-                            }}
-                          >
-                            +
-                          </button>
-                        </div>
-                        <input
-                          id="coupe-debut"
-                          type="range"
-                          min="0"
-                          max={v.eTotal}
-                          step="0.1"
-                          value={v.eA}
-                          onChange={v.setA}
-                          style={{ display: 'block', boxSizing: 'border-box', width: '100%', height: '40px', margin: '0', accentColor: '#FFFFFF' }}
-                        />
-                      </div>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600' }}>
-                          <label htmlFor="coupe-fin" style={{ flex: '1' }}>
-                            Jusqu’à
-                          </label>
-                          <button
-                            onClick={v.bMoins}
-                            aria-label="Jusqu’à, un dixième de seconde avant"
-                            style={{
-                              width: '44px',
-                              height: '44px',
-                              border: '0',
-                              borderRadius: '12px',
-                              background: '#030304',
-                              color: '#FCC817',
-                              fontSize: '24px',
-                              lineHeight: '1',
-                            }}
-                          >
-                            −
-                          </button>
-                          <span style={{ flex: '0 0 74px', textAlign: 'center' }}>{v.eFin}</span>
-                          <button
-                            onClick={v.bPlus}
-                            aria-label="Jusqu’à, un dixième de seconde après"
-                            style={{
-                              width: '44px',
-                              height: '44px',
-                              border: '0',
-                              borderRadius: '12px',
-                              background: '#030304',
-                              color: '#FCC817',
-                              fontSize: '24px',
-                              lineHeight: '1',
-                            }}
-                          >
-                            +
-                          </button>
-                        </div>
-                        <input
-                          id="coupe-fin"
-                          type="range"
-                          min="0"
-                          max={v.eTotal}
-                          step="0.1"
-                          value={v.eB}
-                          onChange={v.setB}
-                          style={{ display: 'block', boxSizing: 'border-box', width: '100%', height: '40px', margin: '0', accentColor: '#FFFFFF' }}
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '12px' }}>
-                  <button
-                    onClick={v.appliquer}
+                  <Link
+                    href="/admin/regie/musique"
                     style={{
-                      flex: '1 1 200px',
-                      minHeight: '54px',
-                      padding: '0 14px',
-                      border: '0',
-                      borderRadius: '27px',
-                      background: '#FCC817',
-                      color: '#030304',
+                      marginTop: '12px',
+                      minHeight: '50px',
+                      borderRadius: '25px',
+                      background: '#030304',
+                      color: '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      textDecoration: 'none',
                       fontWeight: '600',
                     }}
                   >
-                    {v.apNom}
-                  </button>
-                  {v.enSel && (
-                    <>
-                      <button
-                        onClick={v.biper}
+                    Importer ou ajouter un titre
+                  </Link>
+                </div>
+              </section>
+            </>
+          )}
+          {v.bas === 'Invités' && <Invites v={v} />}
+          {v.bas === 'Scène' && (
+            <section className="regie-scene">
+              {v.sEdition ? (
+                <EditeurScene v={v} />
+              ) : v.sAModif ? (
+                <button onClick={v.sModifier}>Modifier « {v.sNom} »</button>
+              ) : (
+                <p>Clique d’abord sur une scène pour la mettre dans Preview, tu pourras alors la modifier ici.</p>
+              )}
+            </section>
+          )}
+          {v.bas === 'Bandes' && habillage}
+          {v.bas === 'Son' && (
+            <>
+              <section className="regie-son">
+                <h2>Dans ton casque</h2>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: '600', fontSize: '16px' }}>
+                  Volume casque
+                  <input
+                    id="volume-casque"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={v.volPre}
+                    onChange={v.reglerPre}
+                    style={{ flex: '1', minWidth: '0', height: '44px', margin: '0', accentColor: '#A5A2FF' }}
+                  />
+                  <span style={{ flex: '0 0 50px', textAlign: 'right' }}>{v.volPre} %</span>
+                </label>
+
+                {v.depOk && (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <label htmlFor="depart" style={{ flex: '1', minWidth: '0', fontWeight: '600', fontSize: '16px', lineHeight: '1.25' }}>
+                        Départ à l’antenne
+                      </label>
+                      <input
+                        id="depart"
+                        type="text"
+                        inputMode="numeric"
+                        value={v.depTexte}
+                        onChange={v.depEcrire}
+                        onBlur={v.depValider}
+                        onKeyDown={v.depTouche}
+                        aria-label="Départ à l’antenne, minutes et secondes"
                         style={{
-                          flex: '1 1 200px',
-                          minHeight: '54px',
-                          padding: '0 14px',
+                          flex: 'none',
+                          boxSizing: 'border-box',
+                          width: '92px',
+                          height: '48px',
+                          padding: '0 6px',
                           border: '0',
-                          borderRadius: '27px',
-                          background: '#A5A2FF',
+                          borderRadius: '12px',
+                          background: '#FFFFFF',
+                          color: '#030304',
+                          fontFamily: 'Poppins, sans-serif',
+                          fontSize: '16px',
+                          fontWeight: '600',
+                          textAlign: 'center',
+                        }}
+                      />
+                      <button
+                        onClick={v.depIci}
+                        style={{
+                          flex: 'none',
+                          minHeight: '48px',
+                          padding: '0 18px',
+                          border: '0',
+                          borderRadius: '12px',
+                          background: '#FCC817',
                           color: '#030304',
                           fontWeight: '600',
+                          fontSize: '16px',
                         }}
                       >
-                        Mettre un bip dessus
+                        Partir d’ici
                       </button>
-                    </>
+                    </div>
+                  </>
+                )}
+                {v.depNon && (
+                  <>
+                    <div style={{ minHeight: '48px', display: 'flex', alignItems: 'center', color: '#D6D7E0', fontSize: '15px', lineHeight: '1.35' }}>
+                      Pour choisir le départ, clique sur un titre qui n’est pas encore lancé.
+                    </div>
+                  </>
+                )}
+
+                <div style={{ borderRadius: '16px', background: '#2A2B36', padding: '14px 16px 10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '2px 16px' }}>
+                    <div style={{ fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '18px' }}>Le direct dans ton casque</div>
+                    <div aria-live="polite" style={{ fontWeight: '600', color: v.dirTexte }}>
+                      {v.dirEtat}
+                    </div>
+                  </div>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: '600', marginTop: '6px' }}>
+                    <span style={{ flex: '0 1 190px', lineHeight: '1.3' }}>Pendant la préécoute</span>
+                    <input
+                      id="volume-direct-casque"
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={v.volDir}
+                      onChange={v.reglerDir}
+                      style={{ flex: '1', minWidth: '0', height: '44px', margin: '0', accentColor: '#FCC817' }}
+                    />
+                    <span style={{ flex: '0 0 56px', textAlign: 'right' }}>{v.volDirNom}</span>
+                  </label>
+                  <label className="casque">
+                    <input type="checkbox" checked={v.casque} onChange={v.casqueBascule} />
+                    <span>
+                      <b>J’ai un casque</b>
+                      Coche pour t’entendre parler sur la musique. Sans casque, tout se coupe quand tu parles, pour éviter l’écho.
+                    </span>
+                  </label>
+                  {v.casque && (
+                    <label className="casque">
+                      <span style={{ flex: '0 1 120px' }}>
+                        <b>Ma voix</b>
+                      </span>
+                      <input
+                        className="casque-volume"
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={v.volMoi}
+                        onChange={v.reglerMoi}
+                        aria-label="Ma voix dans le casque"
+                      />
+                      <span style={{ flex: '0 0 50px', textAlign: 'right' }}>{v.volMoi ? v.volMoi + ' %' : 'Coupée'}</span>
+                    </label>
                   )}
+
+                  <div style={{ fontSize: '15px', color: '#D6D7E0' }}>Pour toi seulement : le public entend toujours le direct normalement.</div>
                 </div>
-                <div style={{ marginTop: '14px' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', margin: '0 0 8px' }}>
-                    <button
-                      onClick={v.moinsDebut}
-                      style={{
-                        flex: '1 1 150px',
-                        minHeight: '50px',
-                        padding: '0 10px',
-                        border: '0',
-                        borderRadius: '14px',
-                        background: '#030304',
-                        color: '#FCC817',
-                        fontWeight: '600',
-                        fontSize: '15px',
-                      }}
-                    >
-                      Enlever 10 s au début
-                    </button>
-                    <button
-                      onClick={v.moinsFin}
-                      style={{
-                        flex: '1 1 150px',
-                        minHeight: '50px',
-                        padding: '0 10px',
-                        border: '0',
-                        borderRadius: '14px',
-                        background: '#030304',
-                        color: '#FCC817',
-                        fontWeight: '600',
-                        fontSize: '15px',
-                      }}
-                    >
-                      Enlever 10 s à la fin
-                    </button>
+              </section>
+              <section className="regie-son">
+                <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
+                  <h2 style={{ margin: '0 0 14px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Volumes</h2>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {v.pistes.map((p, i_p) => (
+                      <Fragment key={i_p}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '16px', minHeight: '44px' }}>
+                          <span style={{ flex: '0 0 88px', fontWeight: '600' }}>{p.nom}</span>
+                          <input
+                            id={p.id}
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={p.v}
+                            onChange={p.regler}
+                            style={{ flex: '1', minWidth: '0', height: '44px', accentColor: '#FCC817' }}
+                          />
+                          <span style={{ flex: '0 0 52px', textAlign: 'right' }}>{p.v} %</span>
+                        </label>
+                      </Fragment>
+                    ))}
                   </div>
                 </div>
-                {v.aCoupes && (
-                  <>
-                    <div style={{ marginBottom: '4px' }}>
-                      <div style={{ fontWeight: '600', marginBottom: '8px' }}>Passages modifiés</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {v.coupes.map((q, i_q) => (
-                          <Fragment key={i_q}>
+              </section>
+            </>
+          )}
+          {v.bas === 'Émissions' && (
+            <section style={{ flex: '1 1 100%', minWidth: 0 }}>
+              {v.pret.messages && (
+                <>
+                  <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
+                    <h2 style={{ margin: '0 0 12px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Messages du public</h2>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      {v.messages.map((m, i_m) => (
+                        <Fragment key={i_m}>
+                          <div
+                            style={{ background: m.fond, borderRadius: '16px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+                          >
+                            <div>
+                              <div style={{ fontWeight: '600' }}>{m.de}</div>
+                              <div>{m.texte}</div>
+                            </div>
                             <button
-                              onClick={q.rendre}
-                              aria-label={q.aide}
+                              onClick={m.passer}
                               style={{
+                                alignSelf: 'flex-start',
                                 minHeight: '44px',
-                                padding: '0 14px',
+                                padding: '0 18px',
                                 border: '0',
                                 borderRadius: '22px',
-                                background: q.fond,
-                                color: q.texte,
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '10px',
+                                background: m.bFond,
+                                color: m.bTexte,
                                 fontWeight: '600',
                                 fontSize: '15px',
                               }}
                             >
-                              {q.nom}
-                              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" stroke={q.texte} strokeWidth="2.6" strokeLinecap="round">
-                                <path d="M2 2L12 12M12 2L2 12" />
-                              </svg>
+                              {m.bNom}
                             </button>
-                          </Fragment>
-                        ))}
-                      </div>
+                          </div>
+                        </Fragment>
+                      ))}
                     </div>
-                  </>
-                )}
-                {v.aBips && (
-                  <>
-                    <div
-                      style={{
-                        marginTop: '12px',
-                        borderRadius: '14px',
-                        background: '#1B1C25',
-                        padding: '8px 14px',
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        gap: '4px 16px',
-                      }}
-                    >
-                      <label style={{ flex: '1 1 240px', display: 'flex', alignItems: 'center', gap: '12px', fontWeight: '600' }}>
-                        Volume du bip
-                        <input
-                          id="volume-bip"
-                          type="range"
-                          min="0"
-                          max="100"
-                          value={v.volBip}
-                          onChange={v.reglerBip}
-                          style={{ flex: '1', minWidth: '0', height: '44px', accentColor: '#A5A2FF' }}
-                        />
-                        <span style={{ flex: '0 0 46px', textAlign: 'right' }}>{v.volBip} %</span>
-                      </label>
-                      <button
-                        onClick={v.testerBip}
-                        style={{
-                          minHeight: '44px',
-                          padding: '0 18px',
-                          border: '2px solid #A5A2FF',
-                          borderRadius: '22px',
-                          background: '#1B1C25',
-                          color: '#A5A2FF',
-                          fontWeight: '600',
-                          fontSize: '15px',
-                        }}
-                      >
-                        Tester le bip
-                      </button>
-                    </div>
-                  </>
-                )}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '12px' }}>
-                  <button
-                    onClick={v.entier}
-                    style={{
-                      flex: '1 1 150px',
-                      minHeight: '50px',
-                      padding: '0 14px',
-                      border: '2px solid #FFFFFF',
-                      borderRadius: '25px',
-                      background: '#2A2B36',
-                      color: '#FFFFFF',
-                      fontWeight: '600',
-                      fontSize: '15px',
-                    }}
-                  >
-                    Remettre en entier
-                  </button>
-                  {v.eLancable && (
-                    <>
-                      <button
-                        onClick={v.eLancer}
-                        style={{
-                          flex: '1 1 150px',
-                          minHeight: '50px',
-                          padding: '0 14px',
-                          border: '2px solid #0D069B',
-                          borderRadius: '25px',
-                          background: '#0D069B',
-                          color: '#FFFFFF',
-                          fontWeight: '600',
-                          fontSize: '15px',
-                        }}
-                      >
-                        Lancer maintenant
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-        <section style={{ flex: '1.5 1 480px', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {v.pret.messages && (
-            <>
-              <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
-                <h2 style={{ margin: '0 0 12px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Messages du public</h2>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {v.messages.map((m, i_m) => (
-                    <Fragment key={i_m}>
-                      <div style={{ background: m.fond, borderRadius: '16px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        <div>
-                          <div style={{ fontWeight: '600' }}>{m.de}</div>
-                          <div>{m.texte}</div>
-                        </div>
-                        <button
-                          onClick={m.passer}
-                          style={{
-                            alignSelf: 'flex-start',
-                            minHeight: '44px',
-                            padding: '0 18px',
-                            border: '0',
-                            borderRadius: '22px',
-                            background: m.bFond,
-                            color: m.bTexte,
-                            fontWeight: '600',
-                            fontSize: '15px',
-                          }}
-                        >
-                          {m.bNom}
-                        </button>
-                      </div>
-                    </Fragment>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          <Emissions v={v} />
-          {!v.pret.camera && habillage}
-          <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
-            <h2 style={{ margin: '0 0 14px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Volumes</h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {v.pistes.map((p, i_p) => (
-                <Fragment key={i_p}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '16px', minHeight: '44px' }}>
-                    <span style={{ flex: '0 0 88px', fontWeight: '600' }}>{p.nom}</span>
-                    <input
-                      id={p.id}
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={p.v}
-                      onChange={p.regler}
-                      style={{ flex: '1', minWidth: '0', height: '44px', accentColor: '#FCC817' }}
-                    />
-                    <span style={{ flex: '0 0 52px', textAlign: 'right' }}>{p.v} %</span>
-                  </label>
-                </Fragment>
-              ))}
-            </div>
-          </div>
-          {v.pret.reseaux && (
-            <>
-              <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
-                <h2 style={{ margin: '0 0 14px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Diffuser aussi sur</h2>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                  {v.sorties.map((r, i_r) => (
-                    <Fragment key={i_r}>
-                      <button
-                        onClick={r.basculer}
-                        aria-pressed={r.actif}
-                        style={{
-                          minHeight: '48px',
-                          padding: '0 20px',
-                          border: '2px solid #FCC817',
-                          borderRadius: '24px',
-                          background: r.fond,
-                          color: r.texte,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {r.nom}
-                      </button>
-                    </Fragment>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-        <section style={{ flex: '1 1 360px', minWidth: '0', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          <div style={{ borderRadius: '22px', background: '#FCC817', color: '#030304', padding: '22px' }}>
-            <h2 style={{ margin: '0 0 6px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Musique à l’antenne</h2>
-            <div
-              style={{
-                fontFamily: 'Montserrat, sans-serif',
-                fontWeight: '900',
-                fontStyle: 'italic',
-                fontSize: '32px',
-                lineHeight: '1.1',
-                letterSpacing: '-0.03em',
-              }}
-            >
-              {v.cNom}
-            </div>
-            <div style={{ fontWeight: '500' }}>{v.cInfo}</div>
-            <div style={{ marginTop: '14px', borderRadius: '16px', background: '#030304' }}>
-              <div
-                aria-hidden="true"
-                style={{ boxSizing: 'border-box', height: '72px', padding: '12px 14px', display: 'flex', alignItems: 'center', gap: '3px' }}
-              >
-                {v.barres.map((b, i_b) => (
-                  <Fragment key={i_b}>
-                    <div ref={b.ref} style={{ flex: '1', minWidth: '0', height: b.h, borderRadius: '99px', background: b.c }}></div>
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ fontWeight: '600', marginTop: '16px', marginBottom: '6px' }}>Boucle</div>
-            <div role="group" aria-label="Mode boucle" style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-              {v.boucles.map((b, i_b) => (
-                <Fragment key={i_b}>
-                  <button
-                    onClick={b.choisir}
-                    aria-pressed={b.actif}
-                    style={{
-                      flex: `${b.l} 1 0`,
-                      minWidth: '0',
-                      minHeight: '50px',
-                      padding: '0 6px',
-                      border: '2px solid #030304',
-                      borderRadius: '14px',
-                      background: b.fond,
-                      color: b.texte,
-                      fontWeight: '600',
-                      fontSize: '14px',
-                      lineHeight: '1.2',
-                    }}
-                  >
-                    {b.nom}
-                  </button>
-                </Fragment>
-              ))}
-            </div>
-            {v.parSelection && (
-              <>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: '44px', marginBottom: '6px', fontWeight: '500' }}>
-                  <input
-                    id="coche-cours"
-                    type="checkbox"
-                    checked={v.cCoche}
-                    onChange={v.cCocher}
-                    style={{ flex: 'none', width: '24px', height: '24px', accentColor: '#030304' }}
-                  />
-                  Garder ce titre dans la boucle
-                </label>
-              </>
-            )}
-            <button
-              aria-pressed={v.alea}
-              onClick={v.melanger}
-              style={{
-                width: '100%',
-                minHeight: '50px',
-                padding: '0 10px',
-                border: '2px solid #030304',
-                borderRadius: '25px',
-                background: v.aFond,
-                color: v.aTexte,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                fontWeight: '600',
-                fontSize: '15px',
-              }}
-            >
-              <svg
-                aria-hidden="true"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke={v.aTexte}
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
-              </svg>
-              {v.aNom}
-            </button>
-            {v.silence && (
-              <>
-                <p style={{ margin: '12px 0 0', fontWeight: '600' }}>{v.sansSon}</p>
-              </>
-            )}
-            <h2 style={{ margin: '24px 0 12px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>File d’attente</h2>
-            {v.file.map((t, i_t) => (
-              <Fragment key={i_t}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '56px', borderTop: '1px solid #A57F00' }}>
-                  {v.parSelection && (
-                    <>
-                      <input
-                        id={t.champ}
-                        type="checkbox"
-                        checked={t.coche}
-                        onChange={t.cocher}
-                        aria-label={t.aideCoche}
-                        style={{ flex: 'none', width: '24px', height: '24px', margin: '0 4px 0 0', accentColor: '#030304' }}
-                      />
-                    </>
-                  )}
-                  <div style={{ flex: '1', minWidth: '0' }}>
-                    <div style={{ fontWeight: '600', lineHeight: '1.3' }}>{t.nom}</div>
-                    <div style={{ fontSize: '14px' }}>{t.info}</div>
                   </div>
-                  <button
-                    onClick={t.ecouter}
-                    aria-pressed={t.lit}
-                    aria-label={t.aideCasque}
-                    style={{
-                      flex: 'none',
-                      width: '44px',
-                      height: '44px',
-                      padding: '0',
-                      border: '0',
-                      borderRadius: '12px',
-                      background: '#0D069B',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{ flex: 'none' }}
-                    >
-                      <path d={t.casque} />
-                    </svg>
-                  </button>
-                  <button
-                    onClick={t.monter}
-                    aria-label="Passer plus tôt"
-                    style={{
-                      flex: 'none',
-                      width: '44px',
-                      height: '44px',
-                      border: '0',
-                      borderRadius: '12px',
-                      background: '#030304',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 20 20"
-                      fill="none"
-                      stroke="#FCC817"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M4 12L10 6L16 12" />
-                    </svg>
-                  </button>
-                  <button
-                    onClick={t.retirer}
-                    aria-label="Retirer"
-                    style={{
-                      flex: 'none',
-                      width: '44px',
-                      height: '44px',
-                      border: '0',
-                      borderRadius: '12px',
-                      background: '#030304',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round">
-                      <path d="M5 5L15 15M15 5L5 15" />
-                    </svg>
-                  </button>
-                </div>
-              </Fragment>
-            ))}
-            <Link
-              href="/admin/regie/musique"
-              style={{
-                marginTop: '12px',
-                minHeight: '50px',
-                borderRadius: '25px',
-                background: '#030304',
-                color: '#FFFFFF',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                textDecoration: 'none',
-                fontWeight: '600',
-              }}
-            >
-              Importer ou ajouter un titre
-            </Link>
-          </div>
-        </section>
+                </>
+              )}
+
+              <Emissions v={v} />
+              {v.pret.reseaux && (
+                <>
+                  <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
+                    <h2 style={{ margin: '0 0 14px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Diffuser aussi sur</h2>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                      {v.sorties.map((r, i_r) => (
+                        <Fragment key={i_r}>
+                          <button
+                            onClick={r.basculer}
+                            aria-pressed={r.actif}
+                            style={{
+                              minHeight: '48px',
+                              padding: '0 20px',
+                              border: '2px solid #FCC817',
+                              borderRadius: '24px',
+                              background: r.fond,
+                              color: r.texte,
+                              fontWeight: '600',
+                            }}
+                          >
+                            {r.nom}
+                          </button>
+                        </Fragment>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+        </div>
       </main>
     </div>
   );

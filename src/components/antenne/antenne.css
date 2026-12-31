@@ -280,3 +280,52 @@ body:has(.antenne) { padding-bottom: 0; background: #030304; }
 .appel-boutons svg, .invite-boutons svg { flex: none; }
 .micro-invite[data-inverser] { background: #3a3b48; color: #fff; }
 video.clip-place[data-petit='oui']:not([data-cadre='Aucun']) { box-sizing: border-box; border: 0.55cqw solid var(--trait); }
+
+/* Changement de scène direct */
+.scenes-direct { box-sizing: border-box; display: flex; gap: 8px; overflow-x: auto; padding: 8px max(4vw, 16px); background: #030304; scrollbar-width: none; overscroll-behavior-x: contain; }
+.scenes-direct::-webkit-scrollbar { display: none; }
+.scenes-direct button { flex: none; min-height: 48px; max-width: 220px; padding: 0 16px; border: 0; border-radius: 12px; display: inline-flex; align-items: center; gap: 8px; background: #3a3b48; color: #fff; font-weight: 600; font-size: 15px; white-space: nowrap; }
+.scenes-direct button[aria-pressed='true'] { background: #e30613; }
+.scenes-direct button:disabled { background: #1b1c25; color: #a9abbd; }
+
+/* Régie sur ordinateur : écrans, scènes et boutons du direct tiennent sur un seul écran */
+.regie-corps { padding: 14px max(2.5vw, 16px) 44px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.regie-corps > .cockpit { box-sizing: border-box; width: 100%; max-width: max(940px, calc((100vh - 500px) * 3.556 + 282px)); margin: 0 auto; }
+.cockpit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 250px; gap: 14px 16px; }
+.cockpit > div > div:first-child { flex-wrap: nowrap !important; margin-bottom: 6px !important; }
+.cockpit > div > div:first-child > h2 { font-size: 21px !important; white-space: nowrap; }
+.cockpit > div > div:first-child > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.cockpit-outils { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+.cockpit-outils .micro-invite { margin-top: 0; min-height: 44px; }
+.cockpit-cote { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.antenne .cockpit-parler { flex: 1; min-height: 150px; padding: 14px; border: 0; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; touch-action: none; user-select: none; }
+.antenne .cockpit-parler b { font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 30px; line-height: 1.05; letter-spacing: -0.03em; }
+.antenne .cockpit-parler span { font-size: 14px; font-weight: 500; line-height: 1.35; }
+.antenne .cockpit-passer { min-height: 64px; padding: 6px 12px; border: 0; border-radius: 16px; font-weight: 600; font-size: 18px; line-height: 1.2; }
+.cockpit-cote p { margin: 0; min-height: 3.9em; font-size: 14px; line-height: 1.3; color: #d6d7e0; }
+.cartes-scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.cartes-scenes > div { box-sizing: border-box; min-width: 0; border: 3px solid; border-radius: 14px; overflow: hidden; background: #2a2b36; display: flex; flex-direction: column; }
+.antenne .carte-preparer { flex: 1; min-height: 46px; padding: 4px 8px 4px 5px; border: 0; background: none; color: #fff; display: flex; align-items: center; gap: 6px; text-align: left; font-size: 13.5px; line-height: 1.15; }
+.antenne .carte-preparer > span { flex: none; width: 36px; height: 32px; border-radius: 7px; display: grid; place-items: center; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; }
+.antenne .carte-preparer b { min-width: 0; font-weight: 600; overflow-wrap: break-word; }
+.antenne .carte-direct { min-height: 36px; border: 0; background: #e30613; color: #fff; font-weight: 600; font-size: 14px; }
+.antenne .carte-direct[aria-pressed='true'] { background: #fff; color: #e30613; }
+.antenne .carte-direct:disabled:not([aria-pressed='true']) { background: #3a3b48; color: #a9abbd; }
+.antenne .carte-nouvelle { min-height: 46px; padding: 6px 10px; border: 2px dashed #fcc817; border-radius: 14px; background: none; color: #fcc817; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.regie-onglets { display: flex; gap: 6px; overflow-x: auto; padding: 4px; border-radius: 16px; background: #1b1c25; }
+.antenne .regie-onglets button { flex: 1 0 auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: none; color: #fff; font-weight: 600; font-size: 16px; }
+.antenne .regie-onglets button[aria-selected='true'] { background: #fcc817; color: #030304; }
+.regie-bas { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; scroll-margin-top: 160px; }
+.regie-scene { flex: 1 1 100%; }
+.regie-scene .editeur { margin-top: 0; background: #1b1c25; }
+.antenne .regie-scene > button { min-height: 52px; padding: 0 22px; border: 0; border-radius: 14px; background: #fcc817; color: #030304; font-weight: 600; }
+.regie-son { box-sizing: border-box; flex: 1 1 380px; min-width: 0; display: grid; gap: 10px; }
+.regie-son:first-child { padding: 20px 22px; border-radius: 22px; background: #1b1c25; }
+.regie-son > h2 { margin: 0; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 22px; }
+@media (max-width: 1080px) {
+  .cockpit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cockpit-cote { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .antenne .cockpit-parler { min-height: 84px; }
+  .cockpit-cote p { grid-column: 1 / -1; min-height: 0; }
+}
+@media (max-height: 760px), (max-width: 1240px) { .cockpit-outils [aria-label='Préécoute au casque'] > span { display: none; } }
