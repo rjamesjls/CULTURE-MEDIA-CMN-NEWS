@@ -160,6 +160,7 @@ export const programmeVide = () => ({
   trDef: { type: 'Fondu', sec: 3 }, jingles: [], musique: 100, volBip: 25,
   direct: false, camera: false, video: true, parle: false,
   bande: null, logo: true, mention: 'Direct',
+  messages: true, vocal: null, sondage: null,
 });
 
 // « Artiste - Titre (Clip officiel) » -> { artiste, nom }

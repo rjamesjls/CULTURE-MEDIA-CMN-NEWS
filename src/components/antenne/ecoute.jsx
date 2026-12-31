@@ -5,6 +5,9 @@ import { Suivi } from '@/lib/antenne/suivi';
 import { Lecteur } from '@/lib/antenne/lecteur';
 import { Reception } from '@/lib/antenne/direct';
 import Habillage from './habillage';
+import Participer from './participer';
+import Reactions from './reactions';
+import { vocalEnCours } from '@/lib/antenne/public';
 import Plateau, { placeClip } from './plateau';
 import { ListenerPresence, listenerId } from '@/lib/afoluku-radio/listener-presence';
 import { composer, imagePublique, situer } from '@/lib/antenne/programme';
@@ -38,6 +41,11 @@ export default function Ecoute({ lang }) {
   const ecoute = useRef(false);
   const ecran = useRef(null);
   const barres = useRef([]);
+  const envois = useRef({}); // réactions à envoyer, regroupées
+  const miennes = useRef({}); // déjà montrées ici, à ne pas remontrer
+  const affiche = useRef({ base: null, max: {} });
+  const suspendu = useRef(false);
+  const [visiteur, setVisiteur] = useState('');
 
   useEffect(() => {
     const s = (suivi.current = new Suivi());
@@ -68,7 +76,7 @@ export default function Ecoute({ lang }) {
       const t = ici?.titres[0];
       setVue((avant) => {
         const suite = (ici?.titres || []).slice(1, 5).map((x) => ({ cle: `${x.uid}:${x.tours || 0}`, nom: x.nom, artiste: x.artiste }));
-        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: imagePublique(s.programme, t), bande: s.programme.bande || null, montage: s.programme.montage || null, defile: s.programme.defile || '', invites: (s.programme.invites || []).map(({ id, nom }) => ({ id, nom })), aClip: !!t?.mime?.startsWith('video/'), ecran: s.programme.ecran || null, logo: s.programme.logo, mention: s.programme.mention, suite };
+        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: imagePublique(s.programme, t), bande: s.programme.bande || null, montage: s.programme.montage || null, defile: s.programme.defile || '', invites: (s.programme.invites || []).map(({ id, nom }) => ({ id, nom })), aClip: !!t?.mime?.startsWith('video/'), ecran: s.programme.ecran || null, logo: s.programme.logo, mention: s.programme.mention, suite, messages: s.programme.messages !== false, vocal: vocalEnCours(s.programme, s.maintenant(), 0)?.nom || null, sondage: s.programme.sondage || null, votes: s.ambiance?.votes || [] };
         return JSON.stringify(neuve) === JSON.stringify(avant) ? avant : neuve;
       });
     };
@@ -89,6 +97,14 @@ export default function Ecoute({ lang }) {
     // Sur un téléphone tenu debout, le vertical est proposé d'office.
     const portrait = matchMedia('(max-width: 800px) and (orientation: portrait)').matches;
     setTimeout(() => setVertical((x) => x ?? portrait));
+    setTimeout(() => setVisiteur(presence.viewerId));
+    // Les réactions partent groupées : dix appuis ne font qu'une demande.
+    const envoyer = setInterval(() => {
+      const lot = envois.current;
+      if (!Object.keys(lot).length) return;
+      envois.current = {};
+      fetch('/api/antenne/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reagir', visiteur: presence.viewerId, envois: lot }) }).catch(() => {});
+    }, 2000);
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let image;
     const dessiner = () => {
@@ -97,7 +113,7 @@ export default function Ecoute({ lang }) {
       barres.current.forEach((b, i) => { if (b) b.style.height = `${(v ? 6 + 94 * v[i] : repos(i)).toFixed(1)}%`; });
     };
     if (!calme) dessiner();
-    return () => { removeEventListener('pagehide', partir); partir(); reception.fermer(); s.arreter(); l.detruire(); clearInterval(horloge); cancelAnimationFrame(image); };
+    return () => { removeEventListener('pagehide', partir); partir(); reception.fermer(); s.arreter(); l.detruire(); clearInterval(horloge); clearInterval(envoyer); cancelAnimationFrame(image); };
   }, []);
 
   useEffect(() => { ecoute.current = joue; }, [joue]);
@@ -114,6 +130,7 @@ export default function Ecoute({ lang }) {
   const debout = deuxCases && vertical;
   const visible = video && clip;
   const incruste = enCamera && placeClip(vue.montage, { ids: invites.map((x) => x.id), clip: vue.aClip, defile: !!vue.defile, bande: !!vue.bande });
+  const dessus = { vocal: vue.vocal, sondage: vue.sondage?.image ? vue.sondage : null, votes: vue.votes };
   const mention = vue.direct && vue.mention !== 'Aucune' ? vue.mention : null;
   useEffect(() => { lecteur.current?.montrer(video ? ecran.current : null); }, [video]);
   useEffect(() => { if (lecteur.current) lecteur.current.volume = volume / 100; }, [volume]);
@@ -138,8 +155,26 @@ export default function Ecoute({ lang }) {
     return () => { navigator.mediaSession.setActionHandler('play', null); navigator.mediaSession.setActionHandler('pause', null); };
   }, []);
 
+  const reagir = (e) => {
+    if ((envois.current[e] || 0) >= 15) return;
+    envois.current[e] = (envois.current[e] || 0) + 1;
+    miennes.current[e] = (miennes.current[e] || 0) + 1;
+  };
+  // Les miennes s'affichent tout de suite ; quand le serveur les compte à son tour, elles ne remontent pas.
+  const lireReactions = () => {
+    const r = suivi.current?.ambiance?.reactions, m = miennes.current, v = affiche.current;
+    if (!r) return Object.keys(m).length ? { ...m } : null;
+    if (!v.base) v.base = { ...r };
+    return Object.fromEntries(Object.keys({ ...r, ...m }).map((e) => [e, Math.max(v.max[e] || 0, (v.max[e] = Math.max(v.max[e] || 0, (r[e] || 0) - (v.base[e] || 0), m[e] || 0)))]));
+  };
+  // Pendant qu'on enregistre un vocal, la radio se tait pour ne pas entrer dans le micro.
+  const taire = (oui) => {
+    if (oui && joue) { suspendu.current = true; lecteur.current.arreter(); }
+    else if (!oui && suspendu.current) { suspendu.current = false; lecteur.current?.demarrer(); }
+  };
+
   const muette = vue.pret && !vue.nom;
-  const etat = !vue.pret ? 'Connexion…' : vue.erreur ? 'Hors ligne' : vue.direct ? (parle ? 'En direct, l’animateur parle' : 'En direct') : muette || vue.pause ? 'La radio est en pause' : joue && charge ? 'Le son charge…' : vue.jingle ? 'Jingle' : 'En ce moment';
+  const etat = !vue.pret ? 'Connexion…' : vue.erreur ? 'Hors ligne' : vue.vocal ? `En direct, vocal de ${vue.vocal}` : vue.direct ? (parle ? 'En direct, l’animateur parle' : 'En direct') : muette || vue.pause ? 'La radio est en pause' : joue && charge ? 'Le son charge…' : vue.jingle ? 'Jingle' : 'En ce moment';
   return (
     <div className="antenne">
       <section className="ecoute-haut clair">
@@ -188,7 +223,7 @@ export default function Ecoute({ lang }) {
                 invites={invites.map((x) => ({ ...x, image: images[x.id] && <CameraDirecte piste={images[x.id]} nom={`Caméra de ${x.nom}`} /> }))}
               />
             )}
-            {enCamera && <Habillage bande={vue.bande} defile={vue.defile} mention={mention} logo={vue.logo} />}
+            {enCamera && <Habillage bande={vue.bande} defile={vue.defile} mention={mention} logo={vue.logo} {...dessus} />}
             {carton && (
               <div className="ecoute-carton" data-couleur={carton.couleur}>
                 <b>{carton.titre}</b>
@@ -197,7 +232,7 @@ export default function Ecoute({ lang }) {
                 {vue.logo && <img src={carton.couleur === 'Jaune' ? '/antenne/logo-noir.png' : '/antenne/logo-blanc.png'} alt="" />}
               </div>
             )}
-            {carton && (mention || vue.defile) && <Habillage mention={mention} defile={vue.defile} />}
+            {carton && <Habillage mention={mention} defile={vue.defile} {...dessus} />}
             {!visible && !carton && !enCamera && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -208,10 +243,13 @@ export default function Ecoute({ lang }) {
               </>
             )}
             {visible && !joue && <p style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0, fontWeight: 600 }}>Appuie sur « Écouter le direct » pour lancer la vidéo.</p>}
-            {visible && <Habillage mention={mention} logo={vue.logo} defile={vue.defile} />}
+            {visible && <Habillage mention={mention} logo={vue.logo} defile={vue.defile} {...dessus} />}
+            {!visible && !carton && !enCamera && (vue.defile || vue.vocal) && <Habillage defile={vue.defile} vocal={vue.vocal} />}
+            {vue.direct && <Reactions lire={lireReactions} />}
           </div>
         </div>
       </section>
+      {vue.direct && visiteur && <Participer ouvert={vue.messages} sondage={vue.sondage} votes={vue.votes} visiteur={visiteur} reagir={reagir} taire={taire} />}
       {vue.suite?.length > 0 && (
         <section className="ecoute-suite">
           <h2>À suivre</h2>

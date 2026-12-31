@@ -7,11 +7,12 @@ import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
 import { INVITES_MAX, veutClip, veutInvite, programmeVide, situer } from '@/lib/antenne/programme';
 import { placeClip } from './plateau';
 import { Lecteur } from '@/lib/antenne/lecteur';
+import { texteImage, vocalEnCours } from '@/lib/antenne/public';
 import { Emission, ouvrirCamera } from '@/lib/antenne/direct';
 import { Enregistreur } from '@/lib/antenne/enregistreur';
 
 // Ce qui reste à brancher. Tant que c'est faux, les commandes n'apparaissent pas dans la régie.
-export const PRET = { voix: true, camera: true, enregistrement: true, messages: false, reseaux: false };
+export const PRET = { voix: true, camera: true, enregistrement: true, messages: true, reseaux: false };
 
 const RIEN = {
   id: 'vide',
@@ -47,6 +48,9 @@ const DIFFUSE = [
   'mention',
   'volBip',
   'v',
+  'vocal',
+  'sondage',
+  'recevoir',
 ];
 const MEMO = ['invitation', 'coulisses', 'scenes', 'sAnt', 'listeB', 'bs', 'volPre', 'volDir'];
 // Assez long pour ne pas se deviner.
@@ -55,6 +59,7 @@ const ONGLETS = {
   Antenne: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3',
   Scènes: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   Invités: 'M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6',
+  Messages: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',
   Musique: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0',
   Émissions: 'M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18M12 9a3 3 0 1 1 0 6a3 3 0 0 1 0-6',
 };
@@ -112,6 +117,15 @@ export default class RegieLogique extends Component {
     sec: 0,
     recs: [],
     casque: false,
+    msgs: [], // reçus du public
+    msgAbsent: false,
+    msgVus: 0, // date du dernier message déjà vu
+    msgEcoute: null, // vocal écouté au casque
+    recevoir: true,
+    vocal: null, // vocal passé à l'antenne
+    sondage: null,
+    votes: [],
+    reactions: {},
     coulisses: false,
     invitation: '',
     aparte: true,
@@ -380,7 +394,7 @@ export default class RegieLogique extends Component {
       else if (!marche && !e.paused) e.pause();
     });
     if (this.lecteur) {
-      this.lecteur.baisse = casque || s.trLit ? s.volDir / 100 : 1;
+      this.lecteur.baisse = casque || s.trLit || s.msgEcoute ? s.volDir / 100 : 1;
     }
   }
   componentDidMount() {
@@ -421,6 +435,7 @@ export default class RegieLogique extends Component {
     this.charger();
     this.tic = setInterval(() => this.horloge(), 250);
     this.vie = setInterval(() => this.signeDeVie(), 10000);
+    this.courrier = setInterval(() => this.releverMessages(), 4000);
     this.avantDepart = (e) => {
       if (this.aPublier || this.state.direct || this.state.enr) e.preventDefault();
     };
@@ -500,6 +515,7 @@ export default class RegieLogique extends Component {
           parle: this.state.parle,
           volume: this.state.v[0] / 100,
           camera: this.state.camera && this.state.direct ? this.state.flux : null,
+          votes: this.state.votes,
           invites: this.state.invites,
         }),
       });
@@ -602,6 +618,7 @@ export default class RegieLogique extends Component {
       plateau: [],
       direct: false,
       parle: false,
+      vocal: null,
       camera: false,
       bAnt: null,
       ...(s.scenes.some((x) => x.id === s.sAnt && x.source === 'Caméra') ? { sAnt: null } : {}),
@@ -654,6 +671,76 @@ export default class RegieLogique extends Component {
     if (this.camOuvre) return;
     this.emission.montrer((s.camera && s.direct && s.video && !s.ecran) || enCoulisses() ? s.flux.getVideoTracks()[0] : null);
   }
+  // ---- Messages du public
+  async releverMessages(force) {
+    const s = this.state, ouvert = s.tel ? s.vue === 'Messages' : s.bas === 'Messages';
+    if (!s.pret || s.occupee || document.hidden && !s.direct || this.releve || !(force || s.direct || s.sondage || ouvert)) return;
+    this.releve = true;
+    try {
+      const d = await api('/api/antenne/messages');
+      if (this.parti) return;
+      this.setState({ msgs: d.messages, msgAbsent: !!d.absent, reactions: d.reactions || {}, votes: d.votes || [] });
+      this.voirMessages();
+    } catch { /* prochain passage dans quatre secondes */ } finally { this.releve = false; }
+  }
+  // Ce qui est sous les yeux de l'animateur n'est plus « nouveau ».
+  voirMessages() {
+    const s = this.state, dernier = Math.max(0, ...s.msgs.map((m) => m.cree));
+    if ((s.tel ? s.vue === 'Messages' : s.bas === 'Messages') && dernier > s.msgVus) this.setState({ msgVus: dernier });
+  }
+  agirMessage(action, id) {
+    return api('/api/antenne/messages', 'POST', { action, id }).then(() => this.releverMessages(true)).catch((e) => this.setState({ avis: e.message }));
+  }
+  ecouterMessage(id) {
+    this.sonMsg?.pause();
+    this.sonMsg = null;
+    if (!id || this.state.msgEcoute === id) return this.setState({ msgEcoute: null });
+    this.finEcoute();
+    const a = (this.sonMsg = new Audio('/api/antenne/messages/' + id)), fin = () => this.sonMsg === a && ((this.sonMsg = null), this.setState({ msgEcoute: null }));
+    a.volume = Math.max(0.05, this.state.volPre / 100);
+    a.onended = fin;
+    a.onerror = () => { fin(); this.setState({ avis: 'Ce vocal ne se charge pas. Réessaie.' }); };
+    this.setState({ msgEcoute: id });
+    a.play().catch(() => {});
+  }
+  passerVocal(m) {
+    if (this.state.vocal?.id === m.id) return this.setState({ vocal: null });
+    if (this.state.msgEcoute) this.ecouterMessage(null);
+    // Un court délai : tous les téléphones ont le temps de charger le vocal et partent ensemble.
+    this.setState({ vocal: { id: m.id, nom: m.nom, de: Math.round(this.maintenant() + 2500), duree: m.duree } });
+    this.agirMessage('passe', m.id);
+  }
+  valsMessages() {
+    const s = this.state, set = (x) => this.setState(x);
+    const v = vocalEnCours({ vocal: s.vocal, direct: s.direct }, this.maintenant());
+    return {
+      absent: s.msgAbsent, ouverts: s.recevoir, direct: s.direct, reactions: s.reactions, sondage: s.sondage, votes: s.votes,
+      vocal: v && v.x >= 0 ? v.nom : null,
+      nouveaux: s.msgs.filter((m) => m.cree > s.msgVus && m.etat === 'nouveau').length,
+      basculer: () => set({ recevoir: !s.recevoir }),
+      vider: () => window.confirm('Effacer tous les messages du public ?') && this.agirMessage('vider'),
+      lancer: (question, choix) => { set({ votes: [], sondage: { id: crypto.randomUUID(), question, choix, ouvert: true, image: false } }); },
+      majSondage: (x) => set({ sondage: { ...s.sondage, ...x } }),
+      finSondage: () => set({ sondage: null, votes: [] }),
+      liste: s.msgs.map((m) => {
+        const vocal = m.sorte === 'vocal', antenne = vocal ? s.vocal?.id === m.id : s.defile === texteImage(m);
+        return {
+          ...m, antenne, enEcoute: s.msgEcoute === m.id,
+          possible: antenne || (s.direct && !(vocal && s.vocal)),
+          reste: !v || !antenne ? '' : v.x < 0 ? `Dans ${Math.ceil(-v.x)} s.` : `Encore ${Math.ceil(v.duree - v.x)} s.`,
+          ecouter: () => this.ecouterMessage(m.id),
+          passer: () => {
+            if (vocal) return this.passerVocal(m);
+            if (antenne) return set({ defile: '' });
+            set({ defile: texteImage(m) });
+            this.agirMessage('passe', m.id);
+          },
+          effacer: () => { if (antenne) set(vocal ? { vocal: null } : { defile: '' }); if (s.msgEcoute === m.id) this.ecouterMessage(null); this.agirMessage('effacer', m.id); },
+          bloquer: () => window.confirm(`Bloquer ${m.nom} ? Ses messages sont effacés et les prochains n’arriveront plus pendant 30 jours.`) && this.agirMessage('bloquer', m.id),
+        };
+      }),
+    };
+  }
   // Le son de l'antenne dans la régie. Il part avec « Lire », sauf si l'animateur l'a coupé lui-même.
   ouvrirRetour() {
     if (this.state.monitor) return;
@@ -705,6 +792,9 @@ export default class RegieLogique extends Component {
       invites: s.plateau,
       logo: s.logo,
       mention: s.mention,
+      messages: s.recevoir,
+      vocal: s.vocal,
+      sondage: s.sondage,
     };
   }
 
@@ -779,6 +869,9 @@ export default class RegieLogique extends Component {
           invitation: invitation || '',
           logo: prog.logo,
           mention: prog.mention,
+          recevoir: prog.messages !== false,
+          vocal: prog.vocal || null,
+          sondage: prog.sondage || null,
           ...(silencieux ? { edit: null, pre: null, trOuv: null } : {}),
           ...(listeB ? { listeB } : {}),
           ...(scenes ? { scenes: versionScenes >= 3 ? scenes : this.nouvellesScenes(scenes, versionScenes), sAnt: sAnt ?? null } : {}),
@@ -873,6 +966,7 @@ export default class RegieLogique extends Component {
   // Suit la musique : même calcul que chez les auditeurs.
   horloge() {
     const s = this.state;
+    if (s.vocal && this.maintenant() > s.vocal.de + s.vocal.duree * 1000 + 300) this.setState({ vocal: null });
     if (!s.pret || s.cours.vide || !this.debut || s.trim) return;
     const ici = situer(this.versProgramme(), this.maintenant());
     this.enInterne(() => {
@@ -1536,7 +1630,8 @@ export default class RegieLogique extends Component {
     removeEventListener('keyup', this.espace);
     removeEventListener('blur', this.lacheTout);
     cancelAnimationFrame(this.image);
-    [this.tic, this.vie].forEach(clearInterval);
+    [this.tic, this.vie, this.courrier].forEach(clearInterval);
+    this.sonMsg?.pause();
     [this.minuteur, this.finBip, this.oubli].forEach(clearTimeout);
     this.largeur?.removeEventListener('change', this.surLargeur);
     removeEventListener('beforeunload', this.avantDepart);
@@ -1544,7 +1639,8 @@ export default class RegieLogique extends Component {
   }
   renderVals() {
     const s = this.state,
-      set = (x) => this.setState(x);
+      set = (x) => this.setState(x),
+      msg = this.valsMessages();
     const noir = '#030304',
       blanc = '#FFFFFF',
       jaune = '#FCC817',
@@ -2592,27 +2688,31 @@ export default class RegieLogique extends Component {
       envoi: s.envoi,
       avis: s.avis,
       fermerAvis: () => set({ avis: '' }),
+      msg,
+      lireReactions: () => (this.state.direct ? this.state.reactions : null),
       bas: s.bas,
       ongletsBas: [
         ['Musique', 'Musique'],
         ['Invités', s.invites.length ? `Invités (${s.invites.length})` : 'Invités'],
+        ['Messages', msg.nouveaux ? `Messages (${msg.nouveaux})` : 'Messages'],
         ['Scène', 'Modifier la scène'],
         ['Bandes', 'Bandes et logo'],
         ['Son', 'Son'],
         ['Émissions', 'Émissions'],
-      ].map(([cle, nom]) => ({ cle, nom, actif: s.bas === cle, choisir: () => set({ bas: cle, ...(cle === 'Scène' && sc ? { sEdit: true } : {}) }) })),
+      ].map(([cle, nom]) => ({ cle, nom, actif: s.bas === cle, choisir: () => { set({ bas: cle, ...(cle === 'Scène' && sc ? { sEdit: true } : {}) }); if (cle === 'Messages') this.releverMessages(true); } })),
       onglets: Object.keys(ONGLETS).map((n) => ({
         nom: n,
         d: ONGLETS[n],
         actif: s.vue === n,
         c: s.vue === n ? jaune : '#D6D7E0',
-        aller: () => set({ vue: n }),
+        plus: n === 'Messages' ? msg.nouveaux : 0,
+        aller: () => { set({ vue: n }); if (n === 'Messages') this.releverMessages(true); },
       })),
       vA: s.vue === 'Antenne',
       vS: s.vue === 'Scènes',
       vI: s.vue === 'Invités',
       vM: s.vue === 'Musique',
-      vP: false,
+      vP: s.vue === 'Messages',
       vE: s.vue === 'Émissions',
       fileVide: !s.file.length,
       regPre: s.reg,

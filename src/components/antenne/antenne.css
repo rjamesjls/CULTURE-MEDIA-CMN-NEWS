@@ -333,3 +333,83 @@ video.clip-place[data-petit='oui']:not([data-cadre='Aucun']) { box-sizing: borde
   .cockpit-cote p { grid-column: 1 / -1; min-height: 0; }
 }
 @media (max-height: 760px), (max-width: 1240px) { .cockpit-outils [aria-label='Préécoute au casque'] > span { display: none; } }
+
+/* Public : réactions, sondage, messages */
+.pluie { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.pluie span { position: absolute; bottom: -8%; font-size: clamp(22px, 5cqw, 44px); line-height: 1; animation: antenne-monte 2.9s ease-out forwards; }
+.pluie span[data-calme] { animation: none; bottom: 12%; }
+@keyframes antenne-monte { 0% { transform: translate(0, 0) scale(0.5); opacity: 0; } 12% { transform: translate(0, -3cqw) scale(1.1); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(var(--x, 0), -48cqw) scale(1); opacity: 0; } }
+.public { box-sizing: border-box; padding: 30px max(5vw, 20px) 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
+.public h2, .boite h2 { margin: 0 0 14px; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+.public-reactions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 72px)); gap: 8px; }
+.antenne .public-reactions button { min-height: 60px; padding: 0; border: 0; border-radius: 18px; background: #2a2b36; font-size: 30px; line-height: 1; touch-action: manipulation; }
+.antenne .public-reactions button:active { transform: scale(1.18); background: #fcc817; }
+.public-vote, .public-message { padding: 22px; border-radius: 22px; background: #1b1c25; }
+.public-vote > div { display: grid; gap: 10px; }
+.antenne .public-vote button { position: relative; overflow: hidden; min-height: 58px; padding: 8px 18px; border: 2px solid #fcc817; border-radius: 16px; background: #030304; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; font-size: 18px; opacity: 1; }
+.public-vote button i { position: absolute; inset: 0 auto 0 0; background: #0d069b; transition: width 0.6s; }
+.public-vote button b, .public-vote button span { position: relative; overflow-wrap: anywhere; font-weight: 700; }
+.public-vote button[aria-pressed='true'] { box-shadow: 0 0 0 3px #fff; }
+.public p { margin: 12px 0 0; }
+.public small { display: block; margin-top: 14px; color: #d6d7e0; font-size: 14px; line-height: 1.4; }
+.public-onglets { display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: #030304; margin-bottom: 14px; }
+.antenne .public-onglets button { flex: 1; min-height: 46px; padding: 0 6px; border: 0; border-radius: 12px; background: none; color: #fff; font-weight: 600; font-size: 16px; }
+.antenne .public-onglets button[aria-pressed='true'] { background: #fff; color: #030304; }
+.antenne .public-parler, .antenne .public-envoyer { width: 100%; min-height: 62px; border: 0; border-radius: 18px; background: #e30613; color: #fff; display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 700; font-size: 18px; }
+.antenne .public-envoyer { background: #fcc817; color: #030304; margin-top: 14px; }
+.public-message label { display: block; margin-top: 12px; font-weight: 600; font-size: 15px; }
+.public-message input, .public-message textarea, .boite-sondage input { display: block; box-sizing: border-box; width: 100%; min-height: 50px; margin-top: 5px; padding: 10px 14px; border: 0; border-radius: 12px; background: #fff; color: #030304; font: 500 17px Poppins, sans-serif; resize: vertical; }
+.public-rec { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px 16px; }
+.antenne .public-rec button { min-height: 60px; padding: 0 24px; border: 0; border-radius: 18px; background: #fff; color: #030304; font-weight: 700; font-size: 18px; }
+.public-rec b { font-family: Montserrat, sans-serif; font-weight: 900; font-size: 30px; color: #ff6b73; font-variant-numeric: tabular-nums; }
+.public-rec p { grid-column: 1 / -1; margin: 0; }
+.public-jauge { height: 14px; border-radius: 7px; background: #030304; overflow: hidden; }
+.public-jauge i { display: block; height: 100%; width: 0; border-radius: 7px; background: #fcc817; transition: width 0.09s linear; }
+.public-ecoute { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.public-ecoute audio { flex: 1 1 220px; min-width: 0; height: 50px; }
+.antenne .public-ecoute button, .antenne .public-message [role='status'] button { min-height: 50px; padding: 0 20px; border: 0; border-radius: 14px; background: #3a3b48; color: #fff; font-weight: 600; }
+.antenne .public-message [role='status'] button { margin-top: 14px; }
+.public .public-merci { margin: 0; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 22px; color: #fcc817; overflow-wrap: anywhere; }
+.public-erreur { padding: 10px 14px; border-radius: 12px; background: #e30613; font-weight: 600; }
+/* À l'image : nom de la personne et sondage */
+.hab-vocal { position: absolute; left: 3cqw; top: 8.5cqw; max-width: 60cqw; box-sizing: border-box; padding: 0.8cqw 1.8cqw; border-radius: 0.9cqw; background: linear-gradient(100deg, #ffe98f 0%, #fcc817 50%, #f59e00 100%); color: #030304; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 2.9cqw; line-height: 1.2; overflow-wrap: anywhere; }
+.hab-sondage { position: absolute; right: 3cqw; top: 50%; transform: translateY(-50%); width: 36cqw; box-sizing: border-box; padding: 1.8cqw; border-radius: 1.4cqw; background: rgba(3, 3, 4, 0.92); color: #fff; }
+.hab-sondage > b { display: block; margin-bottom: 1.2cqw; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 2.7cqw; line-height: 1.15; color: #fcc817; overflow-wrap: anywhere; }
+.hab-sondage div { position: relative; overflow: hidden; margin-top: 0.8cqw; padding: 0.7cqw 1.2cqw; border-radius: 0.7cqw; background: #2a2b36; display: flex; justify-content: space-between; gap: 1cqw; font-weight: 600; font-size: 2.2cqw; line-height: 1.3; }
+.hab-sondage i { position: absolute; inset: 0 auto 0 0; background: #0d069b; transition: width 0.6s; }
+.hab-sondage span { position: relative; overflow-wrap: anywhere; }
+.ecoute-cadre[data-format='vertical'] .hab-vocal { top: 12cqw; font-size: 5cqw; max-width: 80cqw; }
+.ecoute-cadre[data-format='vertical'] .hab-sondage { left: 6cqw; right: 6cqw; width: auto; }
+.ecoute-cadre[data-format='vertical'] .hab-sondage > b { font-size: 5cqw; }
+.ecoute-cadre[data-format='vertical'] .hab-sondage div { font-size: 4.2cqw; }
+/* Régie : boîte aux messages */
+.boite { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.boite > *, section.boite { box-sizing: border-box; min-width: 0; padding: 20px 22px; border-radius: 22px; background: #1b1c25; }
+section.boite { display: block; }
+@media (max-width: 900px) { .boite { grid-template-columns: minmax(0, 1fr); } .boite > * { padding: 18px 16px; } }
+.boite header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 12px; }
+.boite header h2 { margin: 0; }
+.boite p { margin: 0; }
+.antenne .boite button { min-height: 46px; padding: 0 18px; border: 0; border-radius: 13px; background: #3a3b48; color: #fff; font-weight: 600; font-size: 15px; }
+.antenne .boite button:disabled { opacity: 0.45; }
+.antenne .boite button[data-fort] { background: #fcc817; color: #030304; }
+.antenne .boite button[data-rouge] { background: #e30613; color: #fff; }
+.antenne .boite .boite-marche[aria-checked='true'] { background: #fff; color: #030304; }
+.boite .boite-reactions { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 12px; font-weight: 600; font-size: 18px; }
+.boite-liste, .boite-sondage ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.boite-liste li { padding: 14px 16px; border-radius: 16px; background: #2a2b36; border: 3px solid transparent; }
+.boite-liste li[data-antenne='oui'] { border-color: #e30613; }
+.boite-liste li[data-passe='oui']:not([data-antenne='oui']) { background: #22232c; }
+.boite-liste li > div:first-child { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+.boite-liste b { font-size: 18px; overflow-wrap: anywhere; }
+.boite-liste li span { color: #d6d7e0; font-size: 15px; }
+.boite-liste li p { margin-top: 6px; font-size: 18px; overflow-wrap: anywhere; }
+.boite-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.boite-liste + p { margin-top: 14px; }
+.boite-sondage label { display: block; margin-top: 10px; font-weight: 600; font-size: 15px; }
+.boite-sondage li { position: relative; overflow: hidden; padding: 12px 14px; border-radius: 12px; background: #2a2b36; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.boite-sondage li i { position: absolute; inset: 0 auto 0 0; background: #0d069b; transition: width 0.6s; }
+.boite-sondage li b, .boite-sondage li span { position: relative; overflow-wrap: anywhere; }
+.boite-sondage > p { margin-top: 12px; }
+.nav-pastille { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #e30613; color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+@media (max-width: 379px) { .antenne nav[aria-label='Régie'] button { font-size: 11px !important; letter-spacing: -0.02em; } }

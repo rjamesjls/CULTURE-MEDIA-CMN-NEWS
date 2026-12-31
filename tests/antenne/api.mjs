@@ -139,6 +139,58 @@ assert.equal(await nombre(), 0, 'sans signe de vie, l’auditeur est parti');
   identity.user = moi; now += 31 * 86400000;
   assert.equal((await voir()).data.projets.length, 0, 'oublié 30 jours'); assert.equal(await nb(), 0);
 }
+// Messages du public.
+{
+  const vers = await import('../../src/app/api/antenne/messages/route.js'), son = await import('../../src/app/api/antenne/messages/[id]/route.js');
+  const u = 'https://afolukutv.test/api/antenne/messages', moi = identity.user, W1 = crypto.randomUUID(), W2 = crypto.randomUUID();
+  const poste = async (d, h = {}) => lire(await vers.POST(new Request(u, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(d) })));
+  const envoyer = async (d, h = {}) => { const f = new FormData(); for (const [k, v] of Object.entries(d)) f.append(k, v instanceof Uint8Array ? new Blob([v], { type: 'audio/mpeg' }) : v); return lire(await vers.POST(new Request(u, { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4', ...h }, body: f }))); };
+  const boite = async () => lire(await vers.GET()), entendre = async (i) => (await son.GET(new Request(`${u}/${i}`), { params: Promise.resolve({ id: i }) })).status;
+  const poser = async (plus) => { const x = (await charger('appareil-un')).data; return (await poster({ action: 'enregistrer', appareil: 'appareil-un', revision: x.revision, programme: { ...x.programme, ...plus } })).data; };
+  const mp3 = (s) => { const x = new Uint8Array(s * 8000); x[0] = 0xff; x[1] = 0xfb; return x; };
+  // Avant la création des tables : la radio marche, les messages sont simplement fermés.
+  await poser({ direct: true });
+  assert.equal((await lire(await etat.GET())).status, 200); assert.equal((await boite()).data.absent, true);
+  assert.equal((await envoyer({ visiteur: W1, sorte: 'texte', nom: 'Marie', texte: 'Bonsoir' })).status, 503);
+  for (let k = 0; k < 2; k++) await postgres.exec(await readFile(new URL('../../supabase/migrations/20261231170000_messages.sql', import.meta.url), 'utf8'));
+  await poser({ direct: false });
+  assert.equal((await envoyer({ visiteur: W1, sorte: 'texte', nom: 'Marie', texte: 'Bonsoir' })).status, 409, 'seulement en direct');
+  await poser({ direct: true }); identity.user = null;
+  assert.equal((await boite()).status, 401);
+  assert.equal((await envoyer({ visiteur: W1, sorte: 'texte', nom: 'Marie', texte: 'Bonsoir' }, { origin: 'https://ailleurs.test' })).status, 403);
+  for (const faux of [{ visiteur: 'x', sorte: 'texte', nom: 'M', texte: 'a' }, { visiteur: W1, sorte: 'bloque', nom: 'M' }, { visiteur: W1, sorte: 'texte', nom: ' ', texte: 'a' }, { visiteur: W1, sorte: 'texte', nom: 'M', texte: ' ' }, { visiteur: W1, sorte: 'dedicace', nom: 'M', texte: 'a' }, { visiteur: W1, sorte: 'vocal', nom: 'M', son: new Uint8Array(9000) }, { visiteur: W1, sorte: 'vocal', nom: 'M', son: mp3(70) }]) assert.equal((await envoyer(faux)).status, 400);
+  assert.equal((await envoyer({ visiteur: W1, sorte: 'texte', nom: 'Marie', texte: `Bon\u202Esoir ${'x'.repeat(300)}` })).status, 200); now += 1;
+  assert.equal((await envoyer({ visiteur: W1, sorte: 'dedicace', nom: 'Marie', pour: 'sa mère à Mana', texte: '' })).status, 200); now += 1;
+  assert.equal((await envoyer({ visiteur: W2, sorte: 'vocal', nom: 'Kévin', son: mp3(5) })).status, 200);
+  for (const action of ['passe', 'effacer', 'vider', 'bloquer', 'constructor']) assert.equal((await poste({ action })).status, 401);
+  identity.user = moi;
+  let b = (await boite()).data.messages; const [voc, ded, txt] = b;
+  assert.deepEqual([voc.sorte, voc.duree, ded.pour, txt.texte.length, txt.texte.slice(0, 9), txt.visiteur], ['vocal', 5, 'sa mère à Mana', 200, 'Bon soir ', undefined]);
+  // Le son reste privé jusqu'au passage à l'antenne.
+  assert.equal(await entendre(voc.id), 307); identity.user = null; assert.equal(await entendre(voc.id), 401); identity.user = moi;
+  assert.deepEqual((await poser({ vocal: { id: voc.id, nom: 'Kévin', de: now, duree: 5, piege: 1 } })).programme.vocal, { id: voc.id, nom: 'Kévin', de: now, duree: 5 });
+  identity.user = null; assert.equal(await entendre(voc.id), 307); assert.equal(await entendre(crypto.randomUUID()), 401); identity.user = moi;
+  assert.equal((await poste({ action: 'passe', id: voc.id })).status, 200); assert.equal((await boite()).data.messages[0].etat, 'passe');
+  await poser({ messages: false }); assert.equal((await envoyer({ visiteur: W2, sorte: 'texte', nom: 'K', texte: 'a' })).status, 409); await poser({ messages: true });
+  // Réactions et votes : seulement des totaux.
+  const S = { id: crypto.randomUUID(), question: 'Quel son ?', choix: ['Kaséko', 'Aléké', ' '], ouvert: true, image: true };
+  assert.deepEqual((await poser({ sondage: S })).programme.sondage.choix, ['Kaséko', 'Aléké']);
+  assert.equal((await poste({ action: 'reagir', visiteur: W1, envois: { '🔥': 999, '💣': 3 } })).status, 200); assert.equal((await poste({ action: 'reagir', visiteur: W1, envois: { '💣': 3 } })).status, 400);
+  await poste({ action: 'voter', visiteur: W1, sondage: S.id, choix: 0 }); await poste({ action: 'voter', visiteur: W2, sondage: S.id, choix: 0 });
+  assert.deepEqual((await poste({ action: 'voter', visiteur: W1, sondage: S.id, choix: 1 })).data.votes, [1, 1], 'on change d’avis, on ne vote pas deux fois');
+  assert.equal((await poste({ action: 'voter', visiteur: W1, sondage: S.id, choix: 2 })).status, 400);
+  now += 2000; const vu = (await lire(await etat.GET())).data; assert.deepEqual(vu.ambiance, { reactions: { '🔥': 15 }, votes: [1, 1] }); assert.ok(!JSON.stringify(vu).includes('Marie'));
+  await poser({ sondage: { ...S, ouvert: false } }); assert.equal((await poste({ action: 'voter', visiteur: W1, sondage: S.id, choix: 0 })).status, 409);
+  // Freins, blocage et ménage.
+  for (let k = 0; k < 3; k++) assert.equal((await envoyer({ visiteur: W1, sorte: 'texte', nom: 'Marie', texte: 'encore' })).status, 200);
+  assert.equal((await envoyer({ visiteur: W1, sorte: 'texte', nom: 'Marie', texte: 'encore' })).status, 429);
+  assert.equal((await poste({ action: 'bloquer', id: txt.id })).status, 200); b = (await boite()).data.messages; assert.equal(b.length, 1);
+  assert.equal((await envoyer({ visiteur: W1, sorte: 'texte', nom: 'Marie', texte: 'encore' })).status, 200); assert.equal((await boite()).data.messages.length, 1, 'bloquée : rien n’arrive');
+  assert.equal((await poste({ action: 'effacer', id: voc.id })).status, 200); assert.equal((await poste({ action: 'effacer', id: voc.id })).status, 404);
+  await envoyer({ visiteur: W2, sorte: 'texte', nom: 'K', texte: 'a' }); assert.equal((await boite()).data.messages.length, 1);
+  now += 8 * 86400000; assert.equal((await boite()).data.messages.length, 0, 'effacé après sept jours');
+  assert.equal(Number((await postgres.query("SELECT COUNT(*) n FROM afoluku_radio.messages")).rows[0].n), 1, 'le blocage dure trente jours');
+}
 Date.now = heure;
 console.log('API antenne : ok');
 await postgres.close();

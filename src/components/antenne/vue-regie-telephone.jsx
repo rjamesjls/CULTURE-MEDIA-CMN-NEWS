@@ -9,6 +9,8 @@ import Emissions from './emissions';
 import Niveau from './niveau';
 import Plateau from './plateau';
 import Habillage from './habillage';
+import Messages from './messages';
+import Reactions from './reactions';
 import EditeurScene from './editeur-scene';
 import Invites, { MicrosInvites } from './invites';
 
@@ -379,7 +381,8 @@ export default function VueRegieTelephone({ v }) {
                       invites={v.aInvites.map((x) => ({ ...x, image: x.flux && <Camera flux={x.flux} nom={x.nom} /> }))}
                     />
                   )}
-                  <Habillage bande={v.aBandeO} defile={v.aDefileT} />
+                  <Habillage bande={v.aBandeO} defile={v.aDefileT} vocal={v.msg.vocal} sondage={v.msg.sondage?.image && !v.aOnde ? v.msg.sondage : null} votes={v.msg.votes} />
+                  {v.direct && <Reactions lire={v.lireReactions} />}
                   {v.aEcr && (
                     <>
                       <div style={{ position: 'absolute', inset: '0', containerType: 'inline-size' }}>
@@ -2521,52 +2524,9 @@ export default function VueRegieTelephone({ v }) {
         </>
       )}
       {v.vP && (
-        <>
-          <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '20px' }}>
-            <h1
-              style={{
-                margin: '0 0 14px',
-                fontFamily: 'Montserrat, sans-serif',
-                fontWeight: '900',
-                fontStyle: 'italic',
-                fontSize: '38px',
-                lineHeight: '1',
-                letterSpacing: '-0.04em',
-              }}
-            >
-              Messages
-            </h1>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {v.messages.map((m, i_m) => (
-                <Fragment key={i_m}>
-                  <div style={{ background: m.fond, borderRadius: '16px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div>
-                      <div style={{ fontWeight: '600' }}>{m.de}</div>
-                      <div>{m.texte}</div>
-                    </div>
-                    <button
-                      onClick={m.passer}
-                      style={{
-                        alignSelf: 'flex-start',
-                        minHeight: '44px',
-                        padding: '0 18px',
-                        border: '0',
-                        borderRadius: '22px',
-                        background: m.bFond,
-                        color: m.bTexte,
-                        fontWeight: '600',
-                        fontSize: '15px',
-                      }}
-                    >
-                      {m.bNom}
-                    </button>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-            <p style={{ margin: '14px 0 0', color: '#B4B6C6', fontSize: '14px' }}>Messages d’exemple.</p>
-          </main>
-        </>
+        <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '16px 20px' }}>
+          <Messages v={v} />
+        </main>
       )}
       {v.vI && (
         <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '16px 20px' }}>
@@ -2691,10 +2651,12 @@ export default function VueRegieTelephone({ v }) {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '4px',
-                fontSize: '13px',
+                fontSize: '12px',
+                position: 'relative',
                 fontWeight: '600',
               }}
             >
+              {o.plus > 0 && <span className="nav-pastille" aria-label={`${o.plus} nouveaux`}>{o.plus}</span>}
               <svg
                 aria-hidden="true"
                 width="24"

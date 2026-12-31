@@ -4,6 +4,7 @@ import MicroIcone from './micro-icone';
 import { api } from '@/lib/afoluku-radio/audio';
 import { Participation } from '@/lib/antenne/direct';
 import { Suivi } from '@/lib/antenne/suivi';
+import { vocalEnCours } from '@/lib/antenne/public';
 
 const REFUS = {
   NotAllowedError: 'Autorise la caméra et le micro dans ton navigateur, puis réessaie.',
@@ -46,6 +47,22 @@ export default function Appel({ code }) {
   const sons = useRef(new Map());
   const son = useRef(null); // débloque le son pendant le clic
   const essai = useRef(0);
+  const vocal = useRef(null); // vocal d'un auditeur à l'antenne : l'invité doit l'entendre pour réagir
+
+  useEffect(() => {
+    const tic = setInterval(() => {
+      const s = suivi.current, x = appel.current && s && vocalEnCours(s.programme, s.maintenant());
+      let a = vocal.current;
+      if (!x || a?.dataset.id !== x.id) { a?.pause(); a = vocal.current = null; }
+      if (!x) return;
+      // Chargé un peu avant, il part à l'heure ; un retard de réseau se rattrape.
+      if (!a) { a = vocal.current = new Audio(`/api/antenne/messages/${x.id}`); a.dataset.id = x.id; a.preload = 'auto'; }
+      if (x.x < 0 || a.ended) return;
+      if (a.paused) a.play().catch(() => {});
+      if (a.readyState >= 2 && !a.seeking && Math.abs(a.currentTime - x.x) > 0.8) a.currentTime = x.x;
+    }, 200);
+    return () => { clearInterval(tic); vocal.current?.pause(); };
+  }, []);
 
   useEffect(() => {
     const tous = sons.current;

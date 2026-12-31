@@ -33,7 +33,7 @@ export const regiePresente = (r, maintenant = Date.now()) => maintenant - Number
 // Régie fermée ou coupée d'Internet : le direct s'arrête pour le public, la musique continue.
 export function pourLePublic(r, maintenant = Date.now()) {
   if (!r.programme.direct || regiePresente(r, maintenant)) return r.programme;
-  return { ...r.programme, direct: false, camera: false, parle: false, bande: null, montage: null, invites: [] };
+  return { ...r.programme, direct: false, camera: false, parle: false, bande: null, montage: null, invites: [], vocal: null, sondage: null };
 }
 
 const identifiant = (v) => check(typeof v === 'string' && /^[\w-]{8,60}$/.test(v), 'Appareil inconnu.');

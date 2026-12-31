@@ -1,6 +1,7 @@
 // Enregistre l'émission dans le navigateur : la même image et le même son que le public.
 // Rien ne passe par un serveur ; les fichiers vont dans les téléchargements de l'animateur.
 import { Lecteur, appareilApple } from './lecteur';
+import { parts, vocalEnCours } from './public';
 import { geometrie, imagePublique, situer } from './programme';
 
 const L = 1280, H = 720;
@@ -103,7 +104,10 @@ export class Enregistreur {
       this.clip();
     } else this.onde();
     if (vue === 'Caméra' && p.bande?.haut) { c.save(); if (p.defile) c.translate(0, -77); this.bande(p.bande); c.restore(); }
-    if (vue !== 'Onde' && p.defile) this.ligne(p.defile);
+    if (p.defile) this.ligne(p.defile);
+    const v = vocalEnCours(p, this.maintenant(), 0);
+    if (v) this.vocal(v.nom);
+    if (vue !== 'Onde' && p.sondage?.image) this.sondage(p.sondage, d.votes);
     if (vue !== 'Onde' && p.direct && p.mention !== 'Aucune') this.mention(p.mention);
     if (vue !== 'Onde' && vue !== 'Écran' && p.logo) this.logo();
   }
@@ -260,6 +264,31 @@ export class Enregistreur {
       const h = Math.max(24, (v[i] || 0) * 500), x = 80 + i * 37.6;
       c.fillStyle = i % 5 === 2 ? '#FFFFFF' : '#FCC817';
       c.beginPath(); c.roundRect(x, (H - h) / 2, 24, h, 12); c.fill();
+    }
+  }
+
+  vocal(nom) {
+    const { c } = this, t = `Vocal de ${nom}`;
+    c.font = `800 37px ${POLICE}`;
+    const l = Math.min(768, c.measureText(t).width + 46);
+    c.fillStyle = this.jaune(38, 109, l, 64); c.beginPath(); c.roundRect(38, 109, l, 64, 11); c.fill();
+    this.ecrire(t, 61, 142, 37, '800', l - 46, '#030304');
+  }
+
+  sondage(s, votes) {
+    const { c } = this, l = 461, x = L - l - 38, { liste } = parts(s.choix, votes);
+    c.font = `800 35px ${POLICE}`;
+    const titre = this.lignes(s.question, l - 46, 4), h = 46 + titre.length * 40 + liste.length * 57, y0 = (H - h) / 2;
+    c.fillStyle = 'rgba(3,3,4,0.92)'; c.beginPath(); c.roundRect(x, y0, l, h, 18); c.fill();
+    let y = y0 + 43;
+    titre.forEach((t) => { this.ecrire(t, x + 23, y, 35, '800', l - 46, '#FCC817'); y += 40; });
+    y -= 14;
+    for (const k of liste) {
+      c.save(); c.beginPath(); c.roundRect(x + 23, y, l - 46, 47, 9); c.clip();
+      c.fillStyle = '#2A2B36'; c.fillRect(x + 23, y, l - 46, 47); c.fillStyle = '#0D069B'; c.fillRect(x + 23, y, ((l - 46) * k.part) / 100, 47); c.restore();
+      this.ecrire(k.nom, x + 38, y + 25, 27, '600', l - 170, '#FFFFFF', 'Poppins, sans-serif');
+      c.textAlign = 'right'; this.ecrire(`${k.part} %`, x + l - 38, y + 25, 27, '600', 100, '#FFFFFF', 'Poppins, sans-serif'); c.textAlign = 'left';
+      y += 57;
     }
   }
 

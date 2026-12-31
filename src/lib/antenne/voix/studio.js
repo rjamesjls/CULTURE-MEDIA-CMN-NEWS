@@ -54,7 +54,8 @@ const REFUS = { NotAllowedError: 'Autorise le micro dans ton navigateur, puis r�
 export const DUREE_MAX = 20 * 60;
 
 export class Micro {
-  constructor({ surNiveau, surFin }) { Object.assign(this, { surNiveau, surFin }); }
+  // `propre` : le téléphone nettoie lui-même le son, pour un auditeur qui parle au milieu du bruit.
+  constructor({ surNiveau, surFin, max = DUREE_MAX, propre = false }) { Object.assign(this, { surNiveau, surFin, max, propre }); }
   // À appeler pendant un clic. Le son est pris brut : le nettoyage se fait ensuite, et reste réglable.
   async ouvrir(appareil) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Ce navigateur ne donne pas accès au micro. Ouvre la page dans Safari ou Chrome.');
@@ -63,7 +64,7 @@ export class Micro {
     this.ctx = new AC();
     void this.ctx.resume();
     try {
-      this.flux = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: appareil ? { exact: appareil } : undefined, channelCount: { ideal: 2 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      this.flux = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: appareil ? { exact: appareil } : undefined, channelCount: { ideal: 2 }, echoCancellation: this.propre, noiseSuppression: this.propre, autoGainControl: this.propre } });
       await this.ctx.audioWorklet.addModule('/antenne/voix-worklet.js');
     } catch (e) { this.fermer(); throw new Error(REFUS[e.name] || 'Le micro ne s’ouvre pas. Réessaie.'); }
     if (this.ctx.state !== 'running') await this.ctx.resume();
@@ -77,7 +78,7 @@ export class Micro {
       if (!this.paquets) return;
       for (const v of pics) this.pics.push(v);
       this.paquets.push(data);
-      if ((this.paquets.length * 4096) / this.ctx.sampleRate > DUREE_MAX) this.surFin('La prise a atteint 20 minutes : je l’ai arrêtée et gardée.');
+      if ((this.paquets.length * 4096) / this.ctx.sampleRate > this.max) this.surFin(`La prise a atteint ${Math.round(this.max / 60)} minute${this.max > 60 ? 's' : ''} : je l’ai arrêtée et gardée.`);
     };
     // Le même vu-mètre que pour l'écoute, sur le micro.
     const d = this.ctx.createChannelSplitter(2); s.connect(d);

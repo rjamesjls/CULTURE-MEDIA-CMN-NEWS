@@ -31,6 +31,7 @@ export class Suivi {
       const change = d.revision !== this.revision || this.erreur;
       this.erreur = false;
       this.programme = d.programme;
+      this.ambiance = d.ambiance || {};
       this.revision = d.revision;
       if (change) this.surChangement(this);
     } catch {

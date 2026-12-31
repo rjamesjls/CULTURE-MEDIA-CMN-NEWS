@@ -1,5 +1,6 @@
 // Lecteur de la radio : joue à la bonne seconde ce que dit le moteur (programme.js).
 // Les fondus, les coupes et les bips se font ici, chez l'auditeur : aucun fichier n'est refabriqué.
+import { vocalEnCours } from './public';
 import { INVITES_MAX, situer, dansLeFichier, estBip, passages } from './programme';
 
 const SILENCE = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
@@ -14,11 +15,13 @@ export const appareilApple = () => typeof navigator !== 'undefined' && (/iP(hone
 
 /** Ce qui doit s'entendre à cet instant : fonction pure, testée à part. */
 export function voix(prog, maintenant) {
-  const ici = situer(prog, maintenant);
-  if (!ici || prog.pause) return { ici, voix: [] };
+  const ici = situer(prog, maintenant), v = vocalEnCours(prog, maintenant);
+  // Vocal d'un auditeur, chargé un peu avant de partir.
+  const vocal = v ? [{ cle: `vocal:${v.id}:${v.de}`, url: `/api/antenne/messages/${v.id}`, x: Math.max(0, v.x), gain: 1, titre: null, vocal: true, attente: v.x < 0 }] : [];
+  if (!ici || prog.pause) return { ici, voix: vocal };
   const cours = ici.titres[0];
   const suivant = ici.titres[1];
-  const liste = [];
+  const liste = [...vocal];
   if (ici.jingle) {
     liste.push({ cle: `jingle:${cleDe(cours)}`, id: ici.jingle.id, x: ici.jingle.pos, gain: 1, titre: null });
   } else {
@@ -156,7 +159,7 @@ export class Lecteur {
         this.analyse.connect(this.bus);
       } catch { this.ctx = null; }
     }
-    this.pistes = [0, 1, 2].map(() => {
+    this.pistes = [0, 1, 2, 3].map(() => {
       const el = document.createElement(this.ecran ? 'video' : 'audio');
       el.preload = 'auto';
       el.playsInline = true;
@@ -200,7 +203,9 @@ export class Lecteur {
 
     // `parle` vient du relais chez l'auditeur (immédiat), du programme dans la régie.
     // `silence` : dans la régie sans casque, les haut-parleurs se taisent quand le micro est ouvert.
-    const cible = this.baisse * ((this.parle ?? prog.parle) || prog.invites?.some((x) => x.micro) ? (this.silence ? 0 : 0.15) : 1);
+    const parole = (this.parle ?? prog.parle) || prog.invites?.some((x) => x.micro);
+    this.muetVocal = !!this.silence && !!parole;
+    const cible = this.baisse * (parole ? (this.silence ? 0 : 0.15) : liste.some((x) => x.vocal && !x.attente) ? 0.15 : 1);
     this.efface = appareilApple() && cible < 0.5; // iPhone : volume non réglable, la musique se tait
     for (const v of Object.values(this.voix)) {
       if (v.gain) v.gain.gain.value = this.volume * ((v.volume ?? 100) / 100);
@@ -219,7 +224,7 @@ export class Lecteur {
         p.avance = 0;
         p.tolere = ECART;
         p.attend = 0;
-        p.el.src = adresse(v.id);
+        p.el.src = v.url || adresse(v.id);
         p.el.currentTime = v.x;
       }
       this.regler(p, v, prog);
@@ -234,8 +239,8 @@ export class Lecteur {
     const el = p.el;
     if (this.ecran) el.style.opacity = v.attente || !v.titre ? '0' : String(v.gain);
     if (v.attente) { if (!el.paused) el.pause(); return; }
-    el.muted = this.efface || (!!v.titre && estBip(v.titre, el.currentTime));
-    el.volume = borner(v.gain * this.volume * this.niveau * ((prog.musique ?? 100) / 100));
+    el.muted = v.vocal ? this.muetVocal || !this.volume : this.efface || (!!v.titre && estBip(v.titre, el.currentTime));
+    el.volume = borner(v.vocal ? this.volume * Math.min(1, this.baisse) : v.gain * this.volume * this.niveau * ((prog.musique ?? 100) / 100));
     const t = performance.now();
     // Réseau lent : on vise un peu plus loin, du temps qu'a pris le dernier chargement, et on tolère
     // plus d'écart à chaque essai. Sans cela le lecteur se recalerait sans fin et resterait muet.

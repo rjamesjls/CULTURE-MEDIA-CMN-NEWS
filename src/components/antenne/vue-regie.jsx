@@ -10,6 +10,8 @@ import Emissions from './emissions';
 import Niveau from './niveau';
 import Plateau from './plateau';
 import Habillage from './habillage';
+import Messages from './messages';
+import Reactions from './reactions';
 import EditeurScene from './editeur-scene';
 import Invites, { MicrosInvites } from './invites';
 
@@ -804,7 +806,8 @@ export default function VueRegie({ v }) {
                   invites={v.aInvites.map((x) => ({ ...x, image: x.flux && <Camera flux={x.flux} nom={x.nom} /> }))}
                 />
               )}
-              <Habillage bande={v.aBandeO} defile={v.aDefileT} />
+              <Habillage bande={v.aBandeO} defile={v.aDefileT} vocal={v.msg.vocal} sondage={v.msg.sondage?.image && !v.aOnde ? v.msg.sondage : null} votes={v.msg.votes} />
+              {v.direct && <Reactions lire={v.lireReactions} />}
               {v.aEcr && (
                 <>
                   <div style={{ position: 'absolute', inset: '0', containerType: 'inline-size' }}>
@@ -2424,6 +2427,7 @@ export default function VueRegie({ v }) {
             </>
           )}
           {v.bas === 'Invités' && <Invites v={v} />}
+          {v.bas === 'Messages' && <Messages v={v} />}
           {v.bas === 'Scène' && (
             <section className="regie-scene">
               {v.sEdition ? (
@@ -2589,44 +2593,6 @@ export default function VueRegie({ v }) {
           )}
           {v.bas === 'Émissions' && (
             <section style={{ flex: '1 1 100%', minWidth: 0 }}>
-              {v.pret.messages && (
-                <>
-                  <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
-                    <h2 style={{ margin: '0 0 12px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Messages du public</h2>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      {v.messages.map((m, i_m) => (
-                        <Fragment key={i_m}>
-                          <div
-                            style={{ background: m.fond, borderRadius: '16px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}
-                          >
-                            <div>
-                              <div style={{ fontWeight: '600' }}>{m.de}</div>
-                              <div>{m.texte}</div>
-                            </div>
-                            <button
-                              onClick={m.passer}
-                              style={{
-                                alignSelf: 'flex-start',
-                                minHeight: '44px',
-                                padding: '0 18px',
-                                border: '0',
-                                borderRadius: '22px',
-                                background: m.bFond,
-                                color: m.bTexte,
-                                fontWeight: '600',
-                                fontSize: '15px',
-                              }}
-                            >
-                              {m.bNom}
-                            </button>
-                          </div>
-                        </Fragment>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-
               <Emissions v={v} />
               {v.pret.reseaux && (
                 <>
