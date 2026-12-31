@@ -129,3 +129,33 @@ body:has(.antenne) { padding-bottom: 0; background: #030304; }
 .antenne .micro { flex: none; margin: 8px 20px; min-height: 60px; padding: 6px 18px; border: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 14px; text-align: left; font-size: 13px; line-height: 1.3; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .micro svg { flex: none; }
 .micro b { display: block; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 18px; line-height: 1.2; }
+
+/* Niveau du micro */
+.niveau { flex: none; display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+.niveau > span { display: flex; align-items: center; gap: 3px; }
+.niveau i { width: 5px; height: 22px; border-radius: 3px; background: currentColor; opacity: 0.25; }
+.niveau i:nth-child(n + 11) { background: #fcc817; }
+.niveau em { font-style: normal; white-space: nowrap; }
+.niveau[data-ouvert='non'] i { opacity: 0.15 !important; }
+.regie-haut .niveau { min-height: 36px; padding: 0 14px; border-radius: 10px; background: #fff; color: #030304; }
+.regie-haut .niveau[data-ouvert='oui'] i { background: #e30613; }
+.antenne .micro .niveau { flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; }
+.antenne .micro > span:first-of-type { flex: 1; min-width: 0; }
+
+/* Enregistrement */
+.lecture-fin { display: flex; align-items: center; gap: 8px; }
+.lecture .enregistrer { display: flex; align-items: center; justify-content: center; gap: 9px; width: auto; height: 46px; padding: 0 18px; border: 0; border-radius: 23px; background: #fff; color: #030304; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lecture .enregistrer::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #e30613; }
+.lecture .enregistrer[aria-pressed='true'] { background: #e30613; color: #fff; }
+.lecture .enregistrer[aria-pressed='true']::before { border-radius: 3px; background: #fff; }
+.emissions { border-radius: 22px; background: #1b1c25; padding: 22px; }
+.emissions h2 { margin: 0 0 12px; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 22px; }
+.emissions > p { margin: 0; color: #d6d7e0; font-size: 15px; }
+.emissions > div { background: #2a2b36; border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+.emissions label { display: block; font-weight: 600; font-size: 15px; }
+.emissions input { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 4px 0 8px; padding: 0 14px; border: 0; border-radius: 12px; background: #fff; color: #030304; font-size: 16px; font-weight: 400; }
+.emissions div span { color: #d6d7e0; font-size: 15px; }
+.emissions div p { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.emissions a, .emissions div button { display: flex; align-items: center; min-height: 46px; padding: 0 18px; border: 0; border-radius: 23px; background: #fcc817; color: #030304; font-weight: 600; font-size: 15px; text-decoration: none; }
+.emissions div button { background: #3a3b48; color: #fff; }
+@media (max-width: 760px) { .lecture .enregistrer { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 0; } }

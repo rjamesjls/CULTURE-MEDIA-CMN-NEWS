@@ -7,9 +7,10 @@ import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
 import { programmeVide, situer } from '@/lib/antenne/programme';
 import { Lecteur } from '@/lib/antenne/lecteur';
 import { Emission, ouvrirCamera } from '@/lib/antenne/direct';
+import { Enregistreur } from '@/lib/antenne/enregistreur';
 
 // Ce qui reste à brancher. Tant que c'est faux, les commandes n'apparaissent pas dans la régie.
-export const PRET = { voix: true, camera: true, enregistrement: false, messages: false, reseaux: false };
+export const PRET = { voix: true, camera: true, enregistrement: true, messages: false, reseaux: false };
 
 const RIEN = {
   id: 'vide',
@@ -48,6 +49,7 @@ const ONGLETS = {
   Antenne: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3',
   Scènes: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   Musique: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0',
+  Émissions: 'M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18M12 9a3 3 0 1 1 0 6a3 3 0 0 1 0-6',
 };
 
 const adresse = (id) => '/api/afoluku-radio/audio/' + id;
@@ -98,6 +100,9 @@ export default class RegieLogique extends Component {
     relais: '', // '' coupé, 'connexion', 'pret'
     arrive: false, // le public a eu le temps de se connecter
     flux: null, // image de la caméra
+    enr: false,
+    sec: 0,
+    recs: [],
     avantCam: true,
     retour: '',
     auditeurs: 0,
@@ -312,7 +317,7 @@ export default class RegieLogique extends Component {
     this.tic = setInterval(() => this.horloge(), 250);
     this.vie = setInterval(() => this.signeDeVie(), 10000);
     this.avantDepart = (e) => {
-      if (this.aPublier || this.state.direct) e.preventDefault();
+      if (this.aPublier || this.state.direct || this.state.enr) e.preventDefault();
     };
     addEventListener('beforeunload', this.avantDepart);
     // Barre d'espace : parler, où que soit le curseur, sauf dans un champ de texte.
@@ -371,6 +376,54 @@ export default class RegieLogique extends Component {
     if (change('parle')) this.emission.parler(this.state.parle);
     if (change('v')) this.emission.regler(this.state.v[0] / 100);
     if (['prev', 'camera', 'direct', 'video', 'ecran', 'avantCam', 'flux'].some(change)) this.suivreCamera();
+  }
+
+  // ---- Enregistrement, dans le navigateur
+  async enregistrer() {
+    if (this.finEnr) return;
+    if (!this.state.enr) {
+      if (!Enregistreur.possible())
+        return this.setState({ avis: 'L’enregistrement ne marche pas sur iPhone, iPad ni Safari. Ouvre la régie dans Chrome, sur ordinateur ou Android.' });
+      this.enregistreur = new Enregistreur({
+        programme: () => this.versProgramme(),
+        maintenant: this.maintenant,
+        direct: () => ({
+          micro: this.emission.micro || null,
+          parle: this.state.parle,
+          volume: this.state.v[0] / 100,
+          camera: this.state.camera && this.state.direct ? this.state.flux : null,
+        }),
+      });
+      try {
+        this.enregistreur.demarrer();
+      } catch (e) {
+        console.error('Enregistrement', e);
+        this.enregistreur = null;
+        return this.setState({ avis: 'L’enregistrement n’a pas démarré. Réessaie dans Chrome.' });
+      }
+      const depart = Date.now();
+      this.chrono = setInterval(() => this.setState({ sec: Math.floor((Date.now() - depart) / 1000) }), 1000);
+      return this.setState({ enr: true, sec: 0 });
+    }
+    this.finEnr = true;
+    clearInterval(this.chrono);
+    const { sec, video, audio } = await this.enregistreur.arreter();
+    this.enregistreur = null;
+    this.finEnr = false;
+    const emission = this.state.listeB.find((b) => b.id === 'titre')?.haut.trim() || 'Émission';
+    const rec = {
+      id: Date.now(),
+      nom: emission + ' ' + new Date().toLocaleDateString('fr-FR').replaceAll('/', '-'),
+      sec,
+      taille: video.blob.size,
+      video: URL.createObjectURL(video.blob),
+      audio: URL.createObjectURL(audio.blob),
+      ev: video.ext,
+      ea: audio.ext,
+    };
+    this.setState({ enr: false, sec: 0, recs: [rec, ...this.state.recs] });
+    // Tout de suite à l'abri : une page fermée par erreur ne fait pas perdre l'émission.
+    Object.assign(document.createElement('a'), { href: rec.video, download: rec.nom + '.' + rec.ev }).click();
   }
 
   // ---- Direct : le micro, puis la caméra
@@ -1298,6 +1351,9 @@ export default class RegieLogique extends Component {
     this.finTr();
     this.lecteur?.detruire();
     this.parti = true;
+    clearInterval(this.chrono);
+    this.enregistreur?.arreter();
+    this.state.recs.forEach((r) => [r.video, r.audio].forEach((u) => URL.revokeObjectURL(u)));
     this.emission?.fermer();
     this.state.flux?.getTracks().forEach((t) => t.stop());
     this.veille?.release();
@@ -1352,7 +1408,9 @@ export default class RegieLogique extends Component {
         : s.direct && !s.arrive
           ? 'Le public se connecte. Attends quelques secondes avant de parler.'
           : s.parle
-            ? 'La musique est baissée. Relâche, ou appuie encore pour couper le micro.'
+            ? clavier
+              ? 'La musique est baissée. Relâche, ou appuie encore pour couper le micro.'
+              : 'Relâche ou appuie pour couper.'
             : clavier
               ? 'Maintiens ce bouton ou la touche espace. Un appui court garde le micro ouvert.'
               : 'Un appui court garde le micro ouvert.';
@@ -2031,6 +2089,37 @@ export default class RegieLogique extends Component {
       toucheBas: undefined,
       toucheHaut: undefined,
       perteFocus: undefined,
+      direct: s.direct,
+      niveau: this.emission?.niveau,
+      micOuvert: s.parle && s.relais === 'pret',
+      enr: s.enr,
+      enregistrer: () => this.enregistrer(),
+      eFond: s.enr ? rouge : blanc,
+      eTexte: s.enr ? blanc : noir,
+      eRond: s.enr ? blanc : rouge,
+      eIcone: s.enr ? 'M4 4H18V18H4Z' : 'M11 3A8 8 0 1 1 11 19A8 8 0 1 1 11 3Z',
+      eNom: s.enr ? 'Arrêter, ' + this.duree(s.sec) : s.tel ? 'Enregistrer' : 'Enregistrer l’émission',
+      eCourt: s.enr ? this.duree(s.sec) : 'Enregistrer',
+      eAide: Enregistreur.possible()
+        ? 'Elles apparaîtront ici dès que tu arrêtes l’enregistrement, en vidéo et en son.'
+        : 'L’enregistrement ne marche pas sur iPhone, iPad ni Safari. Ouvre la régie dans Chrome, sur ordinateur ou Android.',
+      recs: s.recs.map((e) => {
+        const maj = (x) => set({ recs: s.recs.map((o) => (o.id === e.id ? { ...o, ...x } : o)) });
+        const propre = e.nom.replace(/[^\p{L}\d ._-]+/gu, ' ').trim() || 'Emission';
+        return {
+          ...e,
+          fVideo: propre + '.' + e.ev,
+          fAudio: propre + '.' + e.ea,
+          info: this.duree(e.sec) + ', vidéo de ' + Math.max(1, Math.round(e.taille / 1e6)) + ' Mo',
+          renommer: (x) => maj({ nom: x.target.value }),
+          sNom: e.sur ? 'Confirmer la suppression' : 'Retirer de la liste',
+          supprimer: () => {
+            if (!e.sur) return maj({ sur: true });
+            [e.video, e.audio].forEach((u) => URL.revokeObjectURL(u));
+            set({ recs: s.recs.filter((o) => o.id !== e.id) });
+          },
+        };
+      }),
       parle: s.parle,
       pFond: s.parle ? rouge : blanc,
       pTexte: s.parle ? blanc : noir,
@@ -2038,7 +2127,7 @@ export default class RegieLogique extends Component {
       pAide: aideMicro(true),
       rond: s.parle ? rouge : jaune,
       rondTrait: s.parle ? blanc : noir,
-      tNom: s.parle && s.relais === 'pret' ? 'Tu es à l’antenne' : s.direct && s.relais !== 'pret' ? 'Connexion…' : 'Maintiens pour parler',
+      tNom: s.parle && s.relais === 'pret' ? 'À l’antenne' : s.direct && s.relais !== 'pret' ? 'Connexion…' : 'Maintiens pour parler',
       tAide: aideMicro(false),
       boutonBas: (e) => {
         if (e.button) return;
@@ -2065,7 +2154,7 @@ export default class RegieLogique extends Component {
             ? 'Musique'
             : 'Arrêtée'
         : s.direct
-          ? 'En direct' + (s.parle ? ', tu parles' : ', micro coupé')
+          ? 'En direct'
           : s.parle
             ? 'Tu parles sur la musique'
             : s.lecture
@@ -2134,7 +2223,7 @@ export default class RegieLogique extends Component {
       vS: s.vue === 'Scènes',
       vM: s.vue === 'Musique',
       vP: false,
-      vE: false,
+      vE: s.vue === 'Émissions',
       fileVide: !s.file.length,
       regPre: s.reg,
       pasRegPre: !s.reg,

@@ -10,7 +10,7 @@ const cleDe = (t) => `${t.uid}:${t.tours || 0}`;
 const borner = (v) => Math.max(0, Math.min(1, v));
 
 // Sur iPhone et iPad, le volume et l'analyse du son sont gérés par l'appareil.
-const appareilApple = () => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+export const appareilApple = () => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 /** Ce qui doit s'entendre à cet instant : fonction pure, testée à part. */
 export function voix(prog, maintenant) {
@@ -34,8 +34,9 @@ export function voix(prog, maintenant) {
 }
 
 export class Lecteur {
-  constructor({ programme, maintenant, surEtat = () => {}, avecVideo = false }) {
-    Object.assign(this, { programme, maintenant, surEtat, avecVideo });
+  constructor({ programme, maintenant, surEtat = () => {}, versFlux = false }) {
+    // `versFlux` : le son part dans un enregistrement au lieu des haut-parleurs.
+    Object.assign(this, { programme, maintenant, surEtat, versFlux });
     this.volume = 1;
     this.baisse = 1; // baisse personnelle, par exemple pendant une préécoute
     this.niveau = 1;
@@ -116,7 +117,8 @@ export class Lecteur {
         this.analyse.smoothingTimeConstant = 0.72;
         this.analyse.minDecibels = -85;
         this.analyse.maxDecibels = -18;
-        this.analyse.connect(this.ctx.destination);
+        this.bus = this.versFlux ? this.ctx.createMediaStreamDestination() : this.ctx.destination;
+        this.analyse.connect(this.bus);
       } catch { this.ctx = null; }
     }
     this.pistes = [0, 1, 2].map(() => {
@@ -225,7 +227,7 @@ export class Lecteur {
       const g = this.ctx.createGain();
       o.frequency.value = 1000;
       g.gain.value = 0.3 * ((prog.volBip ?? 25) / 100) * this.volume * this.niveau;
-      o.connect(g).connect(this.ctx.destination);
+      o.connect(g).connect(this.bus);
       o.start();
     } else if (!oui && this.osc) { this.osc.stop(); this.osc = null; }
   }

@@ -63,7 +63,10 @@ export class Emission {
         this.gain = this.ctx.createGain();
         this.gain.gain.value = this.volume;
         this.sortie = this.ctx.createMediaStreamDestination();
+        this.mesure = this.ctx.createAnalyser();
+        this.mesure.fftSize = 1024;
         this.source.connect(this.gain).connect(this.sortie);
+        this.gain.connect(this.mesure);
       }
       const acces = await api('/api/antenne/direct', 'POST', { action: 'parler', appareil });
       const { Room, RoomEvent, Track, DisconnectReason } = await import('livekit-client');
@@ -134,6 +137,17 @@ export class Emission {
     });
   }
 
+  // Force de la voix, de 0 à 1, telle que le micro la capte.
+  niveau = () => {
+    if (!this.mesure) return 0;
+    const F = (this.F ||= new Float32Array(1024));
+    this.mesure.getFloatTimeDomainData(F);
+    let somme = 0;
+    for (const x of F) somme += x * x;
+    const db = 10 * Math.log10(somme / F.length + 1e-9);
+    return Math.max(0, Math.min(1, (db + 55) / 45));
+  };
+
   regler(volume) {
     this.volume = volume;
     if (this.gain) this.gain.gain.value = volume;
@@ -152,7 +166,7 @@ export class Emission {
     this.micro?.getTracks().forEach((t) => t.stop());
     this.source?.disconnect();
     this.gain?.disconnect();
-    this.micro = this.source = this.gain = this.sortie = null;
+    this.micro = this.source = this.gain = this.sortie = this.mesure = null;
     void this.ctx?.close();
     this.ctx = null;
     this.surEtat('');

@@ -4,6 +4,8 @@ import { Fragment } from 'react';
 import Link from 'next/link';
 import Camera from './camera';
 import BarreLecture from './barre-lecture';
+import Emissions from './emissions';
+import Niveau from './niveau';
 
 export default function VueRegie({ v }) {
   const habillage = (
@@ -356,6 +358,7 @@ export default function VueRegie({ v }) {
               </svg>
               {v.auditeurs}
             </div>
+            {v.direct && <Niveau lire={v.niveau} ouvert={v.micOuvert} />}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
             <Link
@@ -2954,83 +2957,7 @@ export default function VueRegie({ v }) {
             </>
           )}
 
-          {v.pret.enregistrement && (
-            <>
-              <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
-                <h2 style={{ margin: '0 0 12px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Émissions enregistrées</h2>
-                {v.aucun && (
-                  <>
-                    <p style={{ margin: '0', color: '#D6D7E0' }}>Elles apparaîtront ici dès que tu arrêtes l’enregistrement.</p>
-                  </>
-                )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                  {v.recs.map((e, i_e) => (
-                    <Fragment key={i_e}>
-                      <div style={{ background: '#2A2B36', borderRadius: '16px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        <label style={{ fontWeight: '600', fontSize: '15px' }}>
-                          Nom de l’émission
-                          <input
-                            id={e.champ}
-                            type="text"
-                            value={e.nom}
-                            onChange={e.renommer}
-                            style={{
-                              display: 'block',
-                              boxSizing: 'border-box',
-                              width: '100%',
-                              minHeight: '48px',
-                              marginTop: '4px',
-                              padding: '0 14px',
-                              border: '0',
-                              borderRadius: '12px',
-                              background: '#FFFFFF',
-                              color: '#030304',
-                              fontSize: '16px',
-                              fontWeight: '400',
-                            }}
-                          />
-                        </label>
-                        <div style={{ color: '#D6D7E0' }}>{e.info}</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                          <button
-                            onClick={e.publier}
-                            aria-pressed={e.publie}
-                            style={{
-                              minHeight: '46px',
-                              padding: '0 20px',
-                              border: '0',
-                              borderRadius: '23px',
-                              background: e.pFond,
-                              color: '#030304',
-                              fontWeight: '600',
-                              fontSize: '15px',
-                            }}
-                          >
-                            {e.pNom}
-                          </button>
-                          <button
-                            onClick={e.supprimer}
-                            style={{
-                              minHeight: '46px',
-                              padding: '0 20px',
-                              border: '2px solid #FFFFFF',
-                              borderRadius: '23px',
-                              background: '#2A2B36',
-                              color: '#FFFFFF',
-                              fontWeight: '600',
-                              fontSize: '15px',
-                            }}
-                          >
-                            {e.sNom}
-                          </button>
-                        </div>
-                      </div>
-                    </Fragment>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
+          <Emissions v={v} />
           {!v.pret.camera && habillage}
           <div style={{ borderRadius: '22px', background: '#1B1C25', padding: '22px' }}>
             <h2 style={{ margin: '0 0 14px', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Volumes</h2>

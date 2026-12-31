@@ -4,6 +4,8 @@ import { Fragment } from 'react';
 import Link from 'next/link';
 import Camera from './camera';
 import BarreLecture from './barre-lecture';
+import Emissions from './emissions';
+import Niveau from './niveau';
 
 export default function VueRegieTelephone({ v }) {
   return (
@@ -2719,93 +2721,9 @@ export default function VueRegieTelephone({ v }) {
         </>
       )}
       {v.vE && (
-        <>
-          <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '20px' }}>
-            <h1
-              style={{
-                margin: '0 0 14px',
-                fontFamily: 'Montserrat, sans-serif',
-                fontWeight: '900',
-                fontStyle: 'italic',
-                fontSize: '38px',
-                lineHeight: '1',
-                letterSpacing: '-0.04em',
-              }}
-            >
-              Émissions enregistrées
-            </h1>
-            {v.aucun && (
-              <>
-                <p style={{ margin: '0', color: '#D6D7E0' }}>Elles apparaîtront ici dès que tu arrêtes l’enregistrement.</p>
-              </>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {v.recs.map((e, i_e) => (
-                <Fragment key={i_e}>
-                  <div style={{ background: '#2A2B36', borderRadius: '16px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <label style={{ fontWeight: '600', fontSize: '15px' }}>
-                      Nom de l’émission
-                      <input
-                        id={e.champ}
-                        type="text"
-                        value={e.nom}
-                        onChange={e.renommer}
-                        style={{
-                          display: 'block',
-                          boxSizing: 'border-box',
-                          width: '100%',
-                          minHeight: '48px',
-                          marginTop: '4px',
-                          padding: '0 14px',
-                          border: '0',
-                          borderRadius: '12px',
-                          background: '#FFFFFF',
-                          color: '#030304',
-                          fontSize: '16px',
-                          fontWeight: '400',
-                        }}
-                      />
-                    </label>
-                    <div style={{ color: '#D6D7E0' }}>{e.info}</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                      <button
-                        onClick={e.publier}
-                        aria-pressed={e.publie}
-                        style={{
-                          minHeight: '46px',
-                          padding: '0 20px',
-                          border: '0',
-                          borderRadius: '23px',
-                          background: e.pFond,
-                          color: '#030304',
-                          fontWeight: '600',
-                          fontSize: '15px',
-                        }}
-                      >
-                        {e.pNom}
-                      </button>
-                      <button
-                        onClick={e.supprimer}
-                        style={{
-                          minHeight: '46px',
-                          padding: '0 20px',
-                          border: '2px solid #FFFFFF',
-                          borderRadius: '23px',
-                          background: '#2A2B36',
-                          color: '#FFFFFF',
-                          fontWeight: '600',
-                          fontSize: '15px',
-                        }}
-                      >
-                        {e.sNom}
-                      </button>
-                    </div>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-          </main>
-        </>
+        <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '16px 20px' }}>
+          <Emissions v={v} />
+        </main>
       )}
       {v.vS && (
         <>
@@ -3247,6 +3165,7 @@ export default function VueRegieTelephone({ v }) {
             <b>{v.tNom}</b>
             {v.tAide}
           </span>
+          {v.direct && <Niveau lire={v.niveau} ouvert={v.micOuvert} />}
         </button>
       )}
       <nav

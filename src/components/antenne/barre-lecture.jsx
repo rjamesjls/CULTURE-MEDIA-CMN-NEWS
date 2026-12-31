@@ -23,6 +23,7 @@ export default function BarreLecture({ v }) {
         <Bouton aide={v.lNom} trace={v.lIcone} agir={v.lire} grand />
         <Bouton aide="Arrêter la musique" trace={ICONES.stop} agir={v.stop} />
         <Bouton aide="Titre suivant" trace={ICONES.suivant} agir={v.suivant} />
+        <button className="enregistrer" onClick={v.enregistrer} aria-pressed={v.enr} aria-label={v.enr ? v.eNom : 'Enregistrer l’émission'}>{v.eCourt}</button>
       </div>
       <div className="lecture-temps">
         <span>{v.cPos}</span>
