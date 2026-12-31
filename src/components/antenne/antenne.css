@@ -270,3 +270,17 @@ body:has(.antenne) { padding-bottom: 0; background: #030304; }
 .appel-boutons button { flex: 1 1 150px; background: #2a2b36; color: #fff; }
 .appel-boutons button[data-rouge] { background: #e30613; }
 @media (max-width: 800px) { .ecoute-cadre[data-format='vertical'] { width: min(100%, 44vh); } .ecoute-cadre:has([data-cadre='Jaune'], [data-cadre='Blanc'], [data-cadre='Rouge']) .hab-mention { font-size: 2.6cqw; top: 1.8cqw; } .ecoute-cadre[data-format='vertical'] .habillage .hab-mention { font-size: 4cqw; top: 2.4cqw; } }
+
+/* Micros des invités : icône barrée quand le micro est coupé */
+.antenne .invites .invite-micro { position: absolute; right: 8px; bottom: 8px; width: 48px; min-height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #030304; }
+.antenne .invites .invite-micro[data-ouvert='non'], .appel-micro[data-ouvert='non'] { background: #e30613; color: #fff; }
+.invite-boutons button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.micro-invite { box-sizing: border-box; width: 100%; min-height: 52px; margin-top: 10px; padding: 8px 14px; border: 0; border-radius: 14px; display: flex; align-items: center; gap: 12px; background: #fff; color: #030304; font-weight: 600; font-size: 15px; text-align: left; }
+.micro-invite svg { flex: none; }
+.micro-invite span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.micro-invite b { font-weight: 700; text-decoration: underline; }
+.micro-invite[data-ouvert='non'] { background: #e30613; color: #fff; }
+.appel-micro { position: absolute; right: 10px; bottom: 10px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #030304; }
+.appel-boutons button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.appel .appel-boutons button[data-coupe] { background: #fff; color: #030304; }
+.appel-boutons svg, .invite-boutons svg { flex: none; }

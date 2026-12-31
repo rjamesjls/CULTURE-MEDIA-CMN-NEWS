@@ -9,7 +9,7 @@ import Niveau from './niveau';
 import Plateau from './plateau';
 import Habillage from './habillage';
 import EditeurScene from './editeur-scene';
-import Invites from './invites';
+import Invites, { MicrosInvites } from './invites';
 
 export default function VueRegie({ v }) {
   const habillage = (
@@ -1145,6 +1145,7 @@ export default function VueRegie({ v }) {
                   <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: v.vFond }}></span>
                 </span>
               </button>
+              <MicrosInvites v={v} />
               {v.pret.enregistrement && (
                 <>
                   <button

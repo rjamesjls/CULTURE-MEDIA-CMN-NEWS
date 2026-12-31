@@ -9,7 +9,7 @@ import Niveau from './niveau';
 import Plateau from './plateau';
 import Habillage from './habillage';
 import EditeurScene from './editeur-scene';
-import Invites from './invites';
+import Invites, { MicrosInvites } from './invites';
 
 export default function VueRegieTelephone({ v }) {
   return (
@@ -748,6 +748,7 @@ export default function VueRegieTelephone({ v }) {
                     <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: v.vFond }}></span>
                   </span>
                 </button>
+                <MicrosInvites v={v} />
               </>
             )}
             {v.regB && (

@@ -116,6 +116,7 @@ export default class RegieLogique extends Component {
     invites: [], // personnes connectées
     invite: null, // celle qui est à l'antenne
     nomsInvites: {},
+    microsCoupes: {}, // invités dont la régie a coupé le micro
     ecouteInv: null,
     copie: false,
     montage: null,
@@ -1791,6 +1792,7 @@ export default class RegieLogique extends Component {
       invitesAttente: s.relais === 'pret' ? 'Personne pour l’instant. Envoie le lien, ton invité apparaîtra ici.' : 'Ouverture des coulisses…',
       invites: s.invites.map((x) => {
         const antenne = s.invite?.id === x.id,
+          micro = !s.microsCoupes[x.id],
           deux = s.montage && ['Duo', 'Invité'].includes(s.montage.type);
         return {
           id: x.id,
@@ -1799,17 +1801,19 @@ export default class RegieLogique extends Component {
           muet: x.muet,
           flux: fluxDe(x),
           antenne,
-          micro: antenne && s.invite.micro,
+          micro,
+          sonne: micro && !x.muet,
+          etatMicro: !micro ? 'micro coupé par toi' : x.muet ? 'il a coupé son micro' : 'micro ouvert',
           volume: antenne ? s.invite.volume : 100,
           ecoute: s.ecouteInv === x.id,
-          entendu: antenne ? s.invite.micro : !s.direct || s.ecouteInv === x.id,
+          entendu: micro && (antenne || !s.direct || s.ecouteInv === x.id),
           renommer: (e) =>
             set({ nomsInvites: { ...s.nomsInvites, [x.id]: e.target.value }, ...(antenne ? { invite: { ...s.invite, nom: e.target.value } } : {}) }),
           basculer: () =>
             antenne
               ? set({ invite: null, ...(deux ? { montage: null, sAnt: null } : {}) })
-              : set({ direct: true, invite: { id: x.id, nom: nomDe(x), micro: true, volume: 100 } }),
-          couper: () => set({ invite: { ...s.invite, micro: !s.invite.micro } }),
+              : set({ direct: true, invite: { id: x.id, nom: nomDe(x), micro, volume: 100 } }),
+          couper: () => set({ microsCoupes: { ...s.microsCoupes, [x.id]: micro }, ...(antenne ? { invite: { ...s.invite, micro: !micro } } : {}) }),
           regler: (e) => set({ invite: { ...s.invite, volume: +e.target.value } }),
           ecouter: () => set({ ecouteInv: s.ecouteInv === x.id ? null : x.id }),
           sortir: () => this.sortirInvite(x.id),
@@ -2014,7 +2018,7 @@ export default class RegieLogique extends Component {
           montage: mP,
           defile: dP,
           ...(mP && (mP.type === 'Duo' || mP.type === 'Invité') && !s.invite
-            ? { invite: { id: candidat.id, nom: nomDe(candidat), micro: true, volume: 100 } }
+            ? { invite: { id: candidat.id, nom: nomDe(candidat), micro: !s.microsCoupes[candidat.id], volume: 100 } }
             : {}),
           ...(sc ? { logo: sc.logo, mention: sc.mention } : {}),
           ...(prev === 'Caméra'

@@ -1,17 +1,23 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import MicroIcone from './micro-icone';
 import { api } from '@/lib/afoluku-radio/audio';
 import { Participation } from '@/lib/antenne/direct';
 import { Suivi } from '@/lib/antenne/suivi';
 
 const REFUS = { NotAllowedError: 'Autorise la caméra et le micro dans ton navigateur, puis réessaie.', NotFoundError: 'Je ne trouve pas de caméra ou de micro sur cet appareil.', NotReadableError: 'Une autre application utilise déjà ta caméra ou ton micro. Ferme-la, puis réessaie.' };
 
+const jamais = () => () => {};
+
 export default function Appel({ code }) {
+  // Avant la fin du chargement, le formulaire recharge la page et perd l'invitation : le bouton attend.
+  const pret = useSyncExternalStore(jamais, () => true, () => false);
   const [nom, setNom] = useState('');
   const [etape, setEtape] = useState('nom'); // nom, attente, dedans, connexion, fini
   const [erreur, setErreur] = useState('');
   const [antenne, setAntenne] = useState(false);
   const [micro, setMicro] = useState(true);
+  const [permis, setPermis] = useState(true); // faux : la régie a coupé ce micro
   const [image, setImage] = useState(null);
   const flux = useRef(null);
   const appel = useRef(null);
@@ -60,7 +66,7 @@ export default function Appel({ code }) {
         surImage: setImage,
       }));
       const s = suivi.current;
-      const voir = () => setAntenne(p.suivre(s.programme?.invite));
+      const voir = () => { setAntenne(p.suivre(s.programme?.invite)); setPermis(p.permis); };
       s.surChangement = voir;
       p.surNouveau = () => s.lire();
       s.demarrer();
@@ -86,6 +92,7 @@ export default function Appel({ code }) {
     }
     moi.current.srcObject = flux.current;
     setMicro(true);
+    setPermis(true);
     suivi.current = new Suivi(() => {}, 3000);
     connecter((essai.current += 1));
   };
@@ -102,7 +109,7 @@ export default function Appel({ code }) {
           {erreur && <p role="alert" className="appel-etat">{erreur}</p>}
           <form onSubmit={entrer}>
             <label>Ton nom ou ton pseudo<input required maxLength={40} value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="nickname" /></label>
-            <button>Rejoindre l’émission</button>
+            <button disabled={!pret}>{pret ? 'Rejoindre l’émission' : 'Chargement…'}</button>
           </form>
         </>
       )}
@@ -119,13 +126,14 @@ export default function Appel({ code }) {
         </p>
       )}
       <div className="appel-videos" style={dedans ? undefined : { display: 'none' }}>
-        <div className="moi"><video ref={moi} autoPlay muted playsInline /><span>{nom}</span></div>
+        <div className="moi"><video ref={moi} autoPlay muted playsInline /><span>{nom}</span>{etape === 'dedans' && <i className="appel-micro" data-ouvert={micro && permis ? 'oui' : 'non'}><MicroIcone ouvert={micro && permis} taille={26} /></i>}</div>
         <div>{image ? <video ref={lui} autoPlay muted playsInline /> : 'L’animateur n’a pas mis sa caméra'}<span>AFOLUKU Radio</span></div>
       </div>
+      {etape === 'dedans' && (!micro || !permis) && <p role="status">{permis ? 'Ton micro est coupé, personne ne t’entend.' : 'L’animateur a coupé ton micro. Il peut le rouvrir.'}</p>}
       <audio ref={son} autoPlay playsInline />
       {dedans && (
         <div className="appel-boutons">
-          {etape === 'dedans' && <button aria-pressed={!micro} onClick={() => { appel.current?.couper(micro); setMicro(!micro); }}>{micro ? 'Couper mon micro' : 'Rouvrir mon micro'}</button>}
+          {etape === 'dedans' && <button aria-pressed={!micro} data-coupe={micro ? undefined : ''} onClick={() => { appel.current?.couper(micro); setMicro(!micro); }}><MicroIcone ouvert={micro} /> {micro ? 'Couper mon micro' : 'Rouvrir mon micro'}</button>}
           <button data-rouge="" onClick={() => finir()}>Quitter</button>
         </div>
       )}

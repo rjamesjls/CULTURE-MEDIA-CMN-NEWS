@@ -1,4 +1,16 @@
 import Camera from './camera';
+import MicroIcone from './micro-icone';
+
+/** Raccourci sur l'écran principal : couper le micro de l'invité sans chercher. */
+export function MicrosInvites({ v }) {
+  return v.invites.map((x) => (
+    <button key={x.id} type="button" className="micro-invite" data-ouvert={x.sonne ? 'oui' : 'non'} aria-pressed={!x.micro} onClick={x.couper}>
+      <MicroIcone ouvert={x.sonne} />
+      <span>{x.nom} : {x.etatMicro}</span>
+      <b>{x.micro ? 'Couper' : 'Rouvrir'}</b>
+    </button>
+  ));
+}
 
 export default function Invites({ v }) {
   return (
@@ -29,17 +41,18 @@ export default function Invites({ v }) {
               <div key={x.id} data-antenne={x.antenne ? 'oui' : 'non'}>
                 <div className="invite-image">
                   {x.flux ? <Camera flux={x.flux} nom={x.nom} /> : <span>Caméra coupée</span>}
+                  <button className="invite-micro" data-ouvert={x.sonne ? 'oui' : 'non'} onClick={x.couper} aria-pressed={!x.micro} aria-label={x.micro ? `Couper le micro de ${x.nom}` : `Rouvrir le micro de ${x.nom}`}><MicroIcone ouvert={x.sonne} /></button>
                   <em>{x.antenne ? 'À l’antenne' : 'En coulisses'}</em>
                 </div>
                 <label>Nom ou pseudo<input type="text" maxLength={40} value={x.nom} onChange={x.renommer} /></label>
                 <div className="invite-boutons">
                   <button onClick={x.basculer} data-fort="" data-rouge={x.antenne ? undefined : ''}>{x.antenne ? 'Retirer de l’antenne' : 'Mettre à l’antenne'}</button>
-                  {x.antenne && <button onClick={x.couper}>{x.micro ? 'Couper son micro' : 'Rouvrir son micro'}</button>}
+                  <button onClick={x.couper}><MicroIcone ouvert={!x.micro} taille={18} /> {x.micro ? 'Couper son micro' : 'Rouvrir son micro'}</button>
                   {!x.antenne && v.direct && <button onClick={x.ecouter}>{x.ecoute ? 'Ne plus l’écouter' : 'L’écouter'}</button>}
                   <button onClick={x.sortir}>Raccrocher</button>
                 </div>
                 {x.antenne && <label className="invite-volume">Volume<input type="range" min="0" max="100" value={x.volume} onChange={x.regler} /></label>}
-                {x.muet && <small>Son micro est coupé.</small>}
+                <small>{x.etatMicro[0].toUpperCase() + x.etatMicro.slice(1)}</small>
               </div>
             ))}
           </div>
