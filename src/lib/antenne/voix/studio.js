@@ -125,12 +125,20 @@ export class Ecouteur {
     s.onended = () => { if (this.source === s) { this.source = null; this.surFin(Math.min(this.fin, this.son?.duration || 0)); } };
     if (zone || a === undefined) s.start(0, de); else s.start(0, de, Math.max(0.02, a - de));
   }
+  /** Autres pistes pendant une prise. Rend le retard à rattraper, en secondes. */
+  accompagner(canaux, de, boucle) {
+    const ctx = this.pret(), b = ctx.createBuffer(2, canaux[0].length, FE); canaux.forEach((c, i) => b.copyToChannel(c, i));
+    const s = (this.autre = ctx.createBufferSource()); s.buffer = b; s.connect(this.entree);
+    if (boucle) { s.loop = true; s.loopStart = boucle[0]; s.loopEnd = Math.min(boucle[1], b.duration); }
+    if (de < b.duration) s.start(0, de);
+    return (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+  }
   position() {
     if (!this.source) return null;
     const t = this.ctx.currentTime - this.t0;
     if (this.boucle) { const a = this.boucle[0], n = Math.min(this.boucle[1], this.son.duration) - a; return t < a + n ? Math.max(0, t) : a + ((t - a) % n); }
     return Math.max(0, Math.min(this.son.duration, t));
   }
-  stop() { const s = this.source; this.source = null; this.boucle = null; if (s) { s.onended = null; try { s.stop(); } catch { /* déjà arrêté */ } } }
+  stop() { try { this.autre?.stop(); } catch { /* pas lancé */ } this.autre = null; const s = this.source; this.source = null; this.boucle = null; if (s) { s.onended = null; try { s.stop(); } catch { /* déjà arrêté */ } } }
   fermer() { this.stop(); void this.ctx?.close().catch(() => {}); this.ctx = null; }
 }

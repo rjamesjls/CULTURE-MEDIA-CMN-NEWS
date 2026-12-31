@@ -1,6 +1,6 @@
 // Atelier de la voix off, hors de l'affichage : nettoyage, montage, effets, mélange et fichier final.
-import { actifs, finir, mixer, niveau, traiter, FE } from './traitement.js';
-import { assembler, silences } from './montage.js';
+import { actifs, finir, limiter, mixer, niveau, traiter, FE } from './traitement.js';
+import { assembler, resumer, silences } from './montage.js';
 
 const REPERE = 4800, APRES = 9600; // comme dans enligne.js
 const brutes = new Map(), propres = new Map();
@@ -43,22 +43,43 @@ async function sources(morceaux, bruit, dire) {
 // Volume par centième de seconde, pour dessiner la voix avant nettoyage.
 function cretes(x) { const r = new Float32Array(Math.ceil(x.length / 480)); for (let k = 0; k < r.length; k++) { let m = 0; for (let i = k * 480, j = Math.min(x.length, i + 480); i < j; i++) { const v = Math.abs(x[i]); if (v > m) m = v; } r[k] = m; } return r; }
 
+// Une piste n'est recalculée que si elle a changé.
+const pretes = new Map();
+async function preparer({ pistes, effets, cible }, dire) {
+  for (const x of pistes) {
+    const reglages = { ...x.reglages, cible }, cle = JSON.stringify([x.morceaux, reglages, effets]);
+    if (pretes.get(x.id)?.cle === cle) continue;
+    const mesures = {}, voix = assembler(x.morceaux, await sources(x.morceaux, effets ? actifs(reglages).bruit : 0, dire));
+    dire(0.9);
+    pretes.set(x.id, { cle, canaux: effets ? traiter(voix, reglages, mesures) : finir([voix.slice(), voix.slice()], cible), info: { resume: resumer(voix), propre: cretes(voix), brut: cretes(assembler(x.morceaux, brutes)), mesures, duree: voix.length / FE } });
+  }
+  for (const k of pretes.keys()) if (!pistes.some((x) => x.id === k)) pretes.delete(k);
+}
+function melanger({ pistes, effets, musique, cible }) {
+  const l = pistes.filter((x) => x.audible && x.morceaux.length), n = Math.max(0, ...l.map((x) => pretes.get(x.id).canaux[0].length));
+  let canaux = [new Float32Array(n), new Float32Array(n)];
+  for (const x of l) { const g = (x.volume ?? 100) / 100; pretes.get(x.id).canaux.forEach((c, k) => { const y = canaux[k]; for (let i = 0; i < c.length; i++) y[i] += c[i] * g; }); }
+  if (l.length > 1 || l.some((x) => x.volume > 100)) limiter(canaux);
+  const avec = musique && fond && effets && n;
+  if (avec) canaux = mixer(canaux, fond, { ...musique, cible });
+  return { canaux, intro: avec ? musique.intro || 0 : 0 };
+}
+
 const faire = {
   prise({ id, pcm }) { brutes.set(id, pcm); propres.delete(id); },
   oublier({ id }) { brutes.delete(id); propres.delete(id); },
-  vider() { brutes.clear(); propres.clear(); fond = null; dernier = null; },
+  vider() { brutes.clear(); propres.clear(); pretes.clear(); fond = null; dernier = null; },
   fond({ canaux }) { fond = canaux; },
-  async rendre({ morceaux, reglages, effets, musique }, dire) {
-    const mesures = {};
-    const voix = assembler(morceaux, await sources(morceaux, effets ? actifs(reglages).bruit : 0, dire));
-    dire(0.9);
-    let canaux = effets ? traiter(voix, reglages, mesures) : finir([voix.slice(), voix.slice()], reglages.cible);
-    const intro = musique && fond && effets ? musique.intro || 0 : 0;
-    if (musique && fond && effets) canaux = mixer(canaux, fond, { ...musique, cible: reglages.cible });
+  async rendre(d, dire) {
+    await preparer(d, dire);
+    const { canaux, intro } = melanger(d);
     dernier = canaux;
     const copie = canaux.map((c) => c.slice());
-    return [{ canaux: copie, voix, intro, niveau: niveau(canaux), mesures, brut: cretes(assembler(morceaux, brutes)) }, [...copie.map((c) => c.buffer), voix.buffer]];
+    const infos = Object.fromEntries(d.pistes.map((x) => [x.id, pretes.get(x.id).info]));
+    return [{ canaux: copie, infos, intro, niveau: niveau(canaux) }, copie.map((c) => c.buffer)];
   },
+  // Les autres pistes seules, à entendre au casque pendant qu'on enregistre.
+  async accompagner(d, dire) { await preparer(d, dire); const { canaux, intro } = melanger(d); return [{ canaux: canaux.map((c) => c.slice()), intro }]; },
   async silences({ morceaux, bruit, options }, dire) { return [{ zones: silences(assembler(morceaux, await sources(morceaux, Math.max(bruit, 80), dire)), options) }]; },
   // Prise allégée pour la garder en ligne : environ 1 Mo par minute, avec un repère pour la recaler (voir enligne.js).
   async compresser({ id }) {

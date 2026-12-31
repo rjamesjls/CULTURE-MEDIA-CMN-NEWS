@@ -8,13 +8,13 @@ import * as M from '@/lib/antenne/voix/montage';
 import * as P from '@/lib/antenne/voix/projets';
 import * as L from '@/lib/antenne/voix/enligne';
 import { Atelier, Ecouteur, Micro, convertir, decoder, enMono } from '@/lib/antenne/voix/studio';
-import OndeVoix, { resumer } from './onde-voix';
+import OndeVoix from './onde-voix';
 import MicroIcone from './micro-icone';
 import RackVoix, { VuMetre } from './rack-voix';
 
 const maintenant = () => Date.now();
 const FOND = { id: '', nom: '', volume: 25, creux: 60, intro: 2, fin: 3, depart: 0 };
-const neuf = (nom) => ({ id: crypto.randomUUID(), nom, maj: maintenant(), morceaux: [], prises: [], reglages: NATUREL, style: 'Naturelle', fond: FOND, texte: '' });
+const neuf = (nom) => ({ id: crypto.randomUUID(), nom, maj: maintenant(), morceaux: [], prises: [], reglages: NATUREL, style: 'Naturelle', fond: FOND, texte: '', cible: -16 });
 const heure = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const jour = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const fichierNom = (n) => n.normalize('NFD').replace(/[^\w -]/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'voix-off';
@@ -34,7 +34,13 @@ function Case({ nom, aide, v, change }) {
 
 export default function Voix() {
   const [projets, setProjets] = useState(null);
-  const [p, setP] = useState(null); // projet ouvert
+  const [p, poserP] = useState(null); // projet ouvert
+  // La piste choisie est toujours rangée dans la liste des pistes après un changement.
+  const setP = (x) => poserP((q) => M.replier(typeof x === 'function' ? x(q) : x));
+  const [solo, setSolo] = useState('');
+  const [main, setMain] = useState(false); // outil Déplacer
+  const [lier, setLier] = useState(false);
+  const [casque, setCasque] = useState(true);
   const [rendu, setRendu] = useState(null); // { resume, voixDuree, total, intro, niveau }
   const [curseur, setCurseur] = useState(0);
   const [selection, setSelection] = useState(null);
@@ -93,7 +99,7 @@ export default function Voix() {
   const synchroniser = async () => {
     while (envoiEnCours.current) await envoiEnCours.current;
     const q = projet.current;
-    if (!q || !q.morceaux.length || !L.change(q)) return;
+    if (!q || !M.longueur(q) || !L.change(q)) return;
     const poser = (x) => setP((y) => (y?.id === q.id ? { ...y, ...x } : y));
     envoiEnCours.current = (async () => {
       setEnLigne('Envoi en ligne…');
@@ -126,11 +132,12 @@ export default function Voix() {
     return () => clearTimeout(t);
   }, [cleContenu]);
 
+  const demande = (sans) => ({ pistes: p.pistes.filter((x) => x.id !== sans).map(({ id, morceaux, reglages, volume, muette }) => ({ id, morceaux, reglages, volume, audible: solo && solo !== sans ? id === solo : !muette })), effets, cible: p.cible, musique: p.fond.id ? p.fond : null });
   // Recalcule le son dès que le montage ou un réglage change.
-  const cleRendu = p && JSON.stringify([p.id, p.morceaux, p.reglages, effets, p.fond, biblio === null]);
+  const cleRendu = p && JSON.stringify([p.id, p.pistes.map((x) => [x.id, x.morceaux, x.reglages, x.volume, x.muette]), p.cible, solo, effets, p.fond, biblio === null]);
   useEffect(() => {
     if (!p) return;
-    if (!p.morceaux.length) { ecouteur.current.charger(null); renduInfo.current = null; const t = setTimeout(() => setRendu(null)); return () => clearTimeout(t); }
+    if (!M.longueur(p)) { ecouteur.current.charger(null); renduInfo.current = null; const t = setTimeout(() => setRendu(null)); return () => clearTimeout(t); }
     const t = setTimeout(async () => {
       setCalcul(0);
       try {
@@ -141,10 +148,9 @@ export default function Voix() {
           fondVu.current = p.fond.id;
           await atelier.current.dire('fond', { canaux }, canaux.map((c) => c.buffer));
         }
-        const r = await atelier.current.dire('rendre', { morceaux: p.morceaux, reglages: p.reglages, effets, musique: p.fond.id ? p.fond : null });
+        const r = await atelier.current.dire('rendre', demande());
         if (!r) return;
-        const info = { resume: resumer(r.voix), voixDuree: r.voix.length / FE, propre: null, brut: r.brut, mesures: r.mesures, total: r.canaux[0].length / FE, intro: r.intro, niveau: r.niveau };
-        info.propre = new Float32Array(Math.ceil(r.voix.length / 480)); for (let k = 0; k < info.propre.length; k++) for (let i = k * 480, j = Math.min(r.voix.length, i + 480); i < j; i++) { const v = Math.abs(r.voix[i]); if (v > info.propre[k]) info.propre[k] = v; }
+        const info = { infos: r.infos, total: r.canaux[0].length / FE, intro: r.intro, niveau: r.niveau };
         renduInfo.current = info;
         ecouteur.current.charger(r.canaux);
         setRendu(info);
@@ -157,20 +163,41 @@ export default function Voix() {
   const change = (x) => setP((q) => ({ ...q, ...x }));
   const total = p ? M.duree(p.morceaux) / FE : 0;
   const ech = (t) => Math.round(t * FE);
-  const vueDuree = Math.max(0.5, (total || 10) / loupe.zoom);
-  const vue = { debut: Math.max(0, Math.min(loupe.debut, (total || 10) - vueDuree)), duree: vueDuree };
+  const tout = p ? M.longueur(p) / FE : 0, principale = !p || p.active === p.pistes[0].id; // la première piste se monte en décalant la suite, les autres restent calées
+  const cadre = tout ? (p.pistes.length > 1 ? Math.max(tout * 1.1, 8) : tout) : 10;
+  const vueDuree = Math.max(0.5, cadre / loupe.zoom);
+  const vue = { debut: Math.max(0, Math.min(loupe.debut, cadre - vueDuree)), duree: vueDuree };
   const lireTete = () => { const t = ecouteur.current?.position(); return t === null || t === undefined ? null : t - (renduInfo.current?.intro || 0); };
 
   // Chaque modification du montage peut être annulée.
+  const memoriser = () => setHisto((h) => ({ passe: [...h.passe.slice(-99), p.pistes], futur: [] }));
   const monter = (morceaux, ou, choix = null) => {
     setPassages(null);
-    setHisto((h) => ({ passe: [...h.passe.slice(-99), p.morceaux], futur: [] }));
-    change({ morceaux });
+    memoriser();
+    change({ morceaux: principale ? morceaux : M.ranger(morceaux) });
     setSelection(choix);
     if (ou !== undefined) setCurseur(Math.max(0, Math.min(ou, M.duree(morceaux) / FE)));
   };
-  const annuler = () => { const m = histo.passe.at(-1); if (!m) return; setPassages(null); setHisto({ passe: histo.passe.slice(0, -1), futur: [p.morceaux, ...histo.futur] }); change({ morceaux: m }); setSelection(null); setCurseur((c) => Math.min(c, M.duree(m) / FE)); };
-  const refaire = () => { const m = histo.futur[0]; if (!m) return; setHisto({ passe: [...histo.passe, p.morceaux], futur: histo.futur.slice(1) }); change({ morceaux: m }); setSelection(null); };
+  // Annuler touche au montage et aux pistes, jamais aux réglages des effets.
+  const revenir = (photo) => {
+    const pistes = photo.map((x) => { const y = p.pistes.find((z) => z.id === x.id); return y ? { ...y, morceaux: x.morceaux } : x; });
+    poserP(M.choisirPiste({ ...p, pistes }, pistes.some((x) => x.id === p.active) ? p.active : pistes[0].id));
+    setPassages(null); setSelection(null);
+  };
+  const annuler = () => { const m = histo.passe.at(-1); if (!m) return; setHisto({ passe: histo.passe.slice(0, -1), futur: [p.pistes, ...histo.futur] }); revenir(m); };
+  const refaire = () => { const m = histo.futur[0]; if (!m) return; setHisto({ passe: [...histo.passe, p.pistes], futur: histo.futur.slice(1) }); revenir(m); };
+
+  /* ----- Pistes ----- */
+  const prendrePiste = (id) => { if (id === p.active) return; poserP(M.choisirPiste(p, id)); setPassages(null); setSelection(null); setMode(id === p.pistes[0].id ? 'fin' : 'dessus'); };
+  const changerPiste = (id, x) => setP((q) => ({ ...q, pistes: q.pistes.map((y) => (y.id === id ? { ...y, ...x } : y)) }));
+  const nouvellePiste = (sorte) => {
+    memoriser();
+    const n = p.pistes.filter((x) => x.sorte === sorte).length + 1, id = crypto.randomUUID();
+    const reglages = sorte === 'son' ? reglagesValides({ ...NATUREL, eteint: ['bruit', 'souffles', 'eq', 'deesseur', 'compression', 'chaleur'], grondement: false }) : NATUREL;
+    poserP(M.choisirPiste({ ...p, pistes: [...p.pistes, { id, sorte, nom: `${sorte === 'son' ? 'Son' : 'Voix'} ${n}`, volume: sorte === 'son' ? 60 : 100, muette: false, morceaux: [], reglages, style: sorte === 'son' ? '' : 'Naturelle' }] }, id));
+    setPassages(null); setSelection(null); setMode('dessus');
+  };
+  const retirerPiste = (id) => { memoriser(); const pistes = p.pistes.filter((x) => x.id !== id); poserP(M.choisirPiste({ ...p, pistes }, p.active === id ? pistes[0].id : p.active)); if (solo === id) setSolo(''); setSelection(null); setPassages(null); };
 
   const choisir = async (q) => {
     if (q.lieu !== 'en-ligne' && q.lieu !== 'plus-recent') return ouvrir(q);
@@ -184,7 +211,10 @@ export default function Voix() {
       await atelier.current.dire('vider');
       for (const x of q.prises) { const pcm = await P.lireSon(x.id); if (!pcm) throw new Error(`Le son de « ${x.nom} » n’est plus sur cet appareil.`); await atelier.current.dire('prise', { id: x.id, pcm }, [pcm.buffer]); }
     } catch (e) { setAvis(e.message); }
-    setP({ ...neuf(q.nom), ...q, reglages: reglagesValides(q.reglages), fond: { ...FOND, ...q.fond } });
+    const o = M.avecPistes({ ...neuf(q.nom), ...q, reglages: reglagesValides(q.reglages), fond: { ...FOND, ...q.fond } });
+    setSolo(''); setMain(false);
+    if (o.active !== o.pistes[0].id) setMode('dessus');
+    poserP(o);
     api('/api/antenne/regie').then((d) => setBiblio(d.bibliotheque)).catch(() => setBiblio([]));
   };
   const fermer = async () => {
@@ -199,12 +229,12 @@ export default function Voix() {
 
   const stop = () => { ecouteur.current.stop(); setJoue(false); };
   const ecouter = () => {
-    if (joue) { const t = lireTete(); stop(); if (t !== null) setCurseur(Math.max(0, Math.min(t, total))); return; }
+    if (joue) { const t = lireTete(); stop(); if (t !== null) setCurseur(Math.max(0, Math.min(t, tout))); return; }
     if (!renduInfo.current) return;
     const i = renduInfo.current.intro;
-    if (selection && selection[0] < total) ecouteur.current.jouer(selection[0] + i, Math.min(selection[1], total) + i, boucle);
+    if (selection && selection[0] < tout) ecouteur.current.jouer(selection[0] + i, Math.min(selection[1], tout) + i, boucle);
     else if (boucle) ecouteur.current.jouer(0, undefined, true);
-    else ecouteur.current.jouer(curseur < 0.02 || curseur >= total - 0.05 ? 0 : curseur + i);
+    else ecouteur.current.jouer(curseur < 0.02 || curseur >= tout - 0.05 ? 0 : curseur + i);
     setJoue(true);
   };
 
@@ -217,7 +247,8 @@ export default function Voix() {
   };
   const placer = (l, c, x) => {
     const m = [{ prise: x.id, de: 0, a: x.n }], fin = M.duree(l);
-    if (c.mode === 'fin' || !l.length) return [[...l, ...m], fin / FE];
+    if (c.mode === 'fin' || (!l.length && c.mode !== 'dessus' && principale)) return [[...l, ...m], fin / FE];
+    if (!principale) return [M.poserSur(l, ech(c.de), m), c.de];
     // Choix au-delà de la fin : on comble avec du silence.
     const base = ech(c.de) > fin ? [...l, { silence: ech(c.de) - fin }] : l;
     const b = c.mode === 'selection' ? ech(c.a) : c.mode === 'curseur' ? M.duree(base) : ech(c.de);
@@ -225,7 +256,7 @@ export default function Voix() {
   };
   const poser = async (pcm, nom) => {
     const c = cible.current || { mode: 'fin' }, l = p.morceaux, x = await ranger(pcm, nom || `Prise ${p.prises.length + 1}`), [morceaux, a] = placer(l, c, x);
-    setHisto((h) => ({ passe: [...h.passe.slice(-99), l], futur: [] }));
+    memoriser();
     setP((q) => ({ ...q, morceaux, prises: [...q.prises, x] }));
     setPassages(null); setCurseur(a); setSelection([a, a + x.n / FE]);
   };
@@ -235,13 +266,13 @@ export default function Voix() {
     let tours = Math.floor(pcm.length / n); if (pcm.length - tours * n > n * 0.6 || !tours) tours += 1;
     for (let k = 0; k < tours; k++) { const y = new Float32Array(n); y.set(pcm.subarray(k * n, (k + 1) * n)); neuves.push(await ranger(y, `Boucle ${p.prises.length + k + 1}`)); }
     const plein = Math.max(1, Math.floor(pcm.length / n)) - 1, [morceaux, a] = placer(l, c, neuves[plein]);
-    setHisto((h) => ({ passe: [...h.passe.slice(-99), l], futur: [] }));
+    memoriser();
     setP((q) => ({ ...q, morceaux, prises: [...q.prises, ...neuves] }));
     setPassages({ de: a, long: n, ids: neuves.map((x) => x.id), choisi: plein }); setCurseur(a); setSelection([a, a + n / FE]);
   };
   const passage = (k) => {
     const { de, long: n, ids } = passages;
-    setHisto((h) => ({ passe: [...h.passe.slice(-99), p.morceaux], futur: [] }));
+    memoriser();
     change({ morceaux: M.remplacer(p.morceaux, ech(de), ech(de) + n, [{ prise: ids[k], de: 0, a: n }]) });
     setPassages({ ...passages, choisi: k }); setSelection([de, de + n / FE]);
   };
@@ -250,7 +281,7 @@ export default function Voix() {
     if (boucle && !selection) return setAvis('Pour enregistrer en boucle, choisis d’abord une partie : glisse sur la timeline.');
     stop(); setAvis('');
     ecouteur.current.pret();
-    const m = selection ? 'selection' : mode === 'selection' ? 'fin' : mode;
+    const m = selection ? 'selection' : principale && mode === 'dessus' ? 'fin' : !principale && mode !== 'fin' ? 'dessus' : mode;
     const de = m === 'selection' ? selection[0] : m === 'fin' ? total : curseur;
     cible.current = { mode: m, de, a: selection?.[1], boucle, finir: () => finir(tour) };
     priseVue.current = { de, efface: m === 'selection' ? selection[1] : m === 'curseur' ? Infinity : 0, fin: boucle ? selection[1] : 0 };
@@ -259,6 +290,9 @@ export default function Voix() {
       await micro.current.ouvrir(appareil);
       if (!vif()) return micro.current.fermer();
       navigator.mediaDevices.enumerateDevices().then((d) => setMicros(d.filter((x) => x.kind === 'audioinput'))).catch(() => {});
+      // Les autres pistes au casque, pour parler ou chanter dessus.
+      const autres = casque && p.pistes.some((x) => x.id !== p.active && x.morceaux.length && !x.muette) ? await atelier.current.dire('accompagner', demande(p.active)) : null;
+      if (!vif()) return;
       if (avant && de > 0.3 && renduInfo.current) {
         // On réécoute juste avant, pour reprendre sur le même ton.
         setPrise({ etape: 'avant' });
@@ -268,6 +302,9 @@ export default function Voix() {
         if (!vif()) return;
         ecouteur.current.stop();
       } else for (let n = 3; n; n--) { setPrise({ etape: 'compte', n }); await new Promise((r) => setTimeout(r, 750)); if (!vif()) return; }
+      let retard = 0;
+      if (autres) retard = ecouteur.current.accompagner(autres.canaux, de + autres.intro, boucle ? [selection[0] + autres.intro, selection[1] + autres.intro] : null) + (micro.current.ctx.baseLatency || 0) + 0.01;
+      cible.current.retard = retard;
       micro.current.commencer();
       if (boucle) setBtour(1);
       const debut = maintenant(); setSec(0);
@@ -281,7 +318,10 @@ export default function Voix() {
     clearInterval(minuteur.current);
     setPrise({ etape: 'fin' });
     try {
-      const pcm = await micro.current.finir();
+      let pcm = await micro.current.finir();
+      ecouteur.current.stop();
+      // Le son des autres pistes met un instant à sortir du casque : on recale la prise dessus.
+      if (pcm && cible.current.retard) pcm = pcm.slice(ech(cible.current.retard));
       if (!pcm || pcm.length < FE * 0.15) setAvis('La prise est trop courte, rien n’a été ajouté.');
       else if (cible.current.boucle) await poserBoucle(pcm);
       else await poser(pcm);
@@ -294,9 +334,15 @@ export default function Voix() {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     setAvis('');
-    try { cible.current = { mode: 'fin' }; const c = await decoder(await f.arrayBuffer()); await poser(enMono(await convertir(c, FE)), f.name.replace(/\.[^.]+$/, '').slice(0, 60)); } catch (x) { setAvis(x.message); }
+    try { cible.current = principale ? { mode: 'fin' } : { mode: 'dessus', de: curseur }; const c = await decoder(await f.arrayBuffer()); await poser(enMono(await convertir(c, FE)), f.name.replace(/\.[^.]+$/, '').slice(0, 60)); } catch (x) { setAvis(x.message); }
   };
 
+  const prendreSon = async (id) => {
+    const m = biblio.find((x) => x.id === id);
+    if (!m) return;
+    setAvis(''); setCalcul(0);
+    try { const r = await fetch(`/api/afoluku-radio/audio/${id}`); if (!r.ok) throw new Error('Ce son ne se charge pas.'); cible.current = principale ? { mode: 'fin' } : { mode: 'dessus', de: curseur }; await poser(enMono(await decoder(await r.arrayBuffer())), m.nom.slice(0, 60)); } catch (x) { setAvis(x.message); } finally { setCalcul(null); }
+  };
   const lirePrise = () => {
     const v = priseVue.current;
     if (!v) return null;
@@ -309,14 +355,19 @@ export default function Voix() {
   /* ----- Montage ----- */
   const [sa, sb] = selection ? [Math.min(selection[0], total), Math.min(selection[1], total)] : [0, 0];
   const outils = p && [
-    ['Supprimer', 'Enlève la partie sélectionnée', () => monter(M.supprimer(p.morceaux, ech(sa), ech(sb)), sa), !!selection],
-    ['Garder seulement ça', 'Enlève tout le reste', () => monter(M.extraire(p.morceaux, ech(sa), ech(sb)), 0), !!selection],
+    ['Supprimer', principale ? 'Enlève la partie et rapproche la suite' : 'Enlève la partie, la suite ne bouge pas', () => {
+      if (!principale) return monter(M.taire(p.morceaux, ech(sa), ech(sb)), sa);
+      if (!lier || p.pistes.length < 2) return monter(M.supprimer(p.morceaux, ech(sa), ech(sb)), sa);
+      memoriser(); const pistes = p.pistes.map((x) => ({ ...x, morceaux: M.supprimer(x.morceaux, ech(sa), ech(sb)) }));
+      poserP(M.choisirPiste({ ...p, pistes }, p.active)); setSelection(null); setCurseur(sa); setPassages(null);
+    }, !!selection],
+    ['Garder seulement ça', 'Enlève tout le reste', () => monter(principale ? M.extraire(p.morceaux, ech(sa), ech(sb)) : [{ silence: ech(sa) }, ...M.extraire(p.morceaux, ech(sa), ech(sb))], principale ? 0 : sa), !!selection],
     ['Mettre en silence', 'Coupe le son sans raccourcir', () => monter(M.taire(p.morceaux, ech(sa), ech(sb)), sa, selection), !!selection],
     ['Plus fort', '+3 dB sur la sélection', () => monter(M.volume(p.morceaux, ech(sa), ech(sb), 1.4125), sa, selection), !!selection],
     ['Moins fort', '−3 dB sur la sélection', () => monter(M.volume(p.morceaux, ech(sa), ech(sb), 1 / 1.4125), sa, selection), !!selection],
     ['Fondu au début', 'Le son monte doucement', () => monter(M.fondu(p.morceaux, ech(sa), ech(sb), 'entree'), sa, selection), !!selection],
     ['Fondu à la fin', 'Le son descend doucement', () => monter(M.fondu(p.morceaux, ech(sa), ech(sb), 'sortie'), sa, selection), !!selection],
-    ['Couper avant le curseur', 'Enlève le début', () => monter(M.supprimer(p.morceaux, 0, ech(curseur)), 0), !selection && curseur > 0.01],
+    ['Couper avant le curseur', 'Enlève le début', () => monter(principale ? M.supprimer(p.morceaux, 0, ech(curseur)) : M.taire(p.morceaux, 0, Math.min(ech(curseur), M.duree(p.morceaux))), principale ? 0 : curseur), !selection && curseur > 0.01 && total > 0],
     ['Couper après le curseur', 'Enlève la fin', () => monter(M.extraire(p.morceaux, 0, ech(curseur)), curseur), !selection && curseur > 0.01 && curseur < total - 0.01],
     ['Ajouter 1 s de silence', 'Au niveau du curseur', () => monter(M.remplacer(p.morceaux, ech(curseur), ech(curseur), [{ silence: FE }]), curseur + 1), !selection],
   ];
@@ -356,9 +407,8 @@ export default function Voix() {
     } catch (x) { dire(x.message); }
   };
 
-  const regler = (k) => (v) => setP((q) => ({ ...q, style: '', reglages: { ...q.reglages, [k]: v } }));
   const reglerTous = (x) => { setEffets(true); setP((q) => ({ ...q, style: 'eteint' in x ? q.style : '', reglages: { ...q.reglages, ...x } })); };
-  const mesure = () => { const i = renduInfo.current; return { brut: i?.brut, propre: i?.propre, mesures: i?.mesures, duree: i?.voixDuree || 1, tete: lireTete() }; };
+  const mesure = () => { const i = renduInfo.current?.infos[p.active]; return { brut: i?.brut, propre: i?.propre, mesures: i?.mesures, duree: i?.duree || 1, tete: lireTete() }; };
   const reglerFond = (k) => (v) => setP((q) => ({ ...q, fond: { ...q.fond, [k]: v } }));
   useEffect(() => {
     clavier.current = (e) => {
@@ -381,7 +431,7 @@ export default function Voix() {
         <p>Tes projets sont gardés sur cet appareil et en ligne, pour les reprendre ailleurs. En ligne, tout s’efface au fur et à mesure : une prise qui ne sert plus, un projet ajouté à la radio, ou un projet oublié depuis 30 jours. Sur cet appareil, rien ne s’efface tout seul.</p>
         {projets?.map((q) => (
           <div key={q.id} className="voix-projet">
-            <button onClick={() => choisir(q)} disabled={!!attend}><b>{q.nom}</b><span>{attend === q.id ? 'Téléchargement… ' : ''}{heure(M.duree(q.morceaux) / FE)}, {q.prises.length} prise{q.prises.length > 1 ? 's' : ''}, modifié le {jour(q.maj)}, {{ ici: 'sur cet appareil', partout: 'sur cet appareil et en ligne', 'en-ligne': 'en ligne', 'plus-recent': 'version plus récente en ligne' }[q.lieu]}</span></button>
+            <button onClick={() => choisir(q)} disabled={!!attend}><b>{q.nom}</b><span>{attend === q.id ? 'Téléchargement… ' : ''}{heure(M.longueur(q) / FE)}, {q.prises.length} prise{q.prises.length > 1 ? 's' : ''}, modifié le {jour(q.maj)}, {{ ici: 'sur cet appareil', partout: 'sur cet appareil et en ligne', 'en-ligne': 'en ligne', 'plus-recent': 'version plus récente en ligne' }[q.lieu]}</span></button>
             <button onClick={() => effacer(q)} aria-label={`Supprimer ${q.nom}`}>Supprimer</button>
           </div>
         ))}
@@ -389,24 +439,54 @@ export default function Voix() {
     </div>
   );
 
-  const R = p.reglages, vide = !p.morceaux.length, rec = prise?.etape === 'rec';
-  const choixMode = [['fin', 'À la suite'], ['curseur', 'Refaire à partir du curseur'], ['inserer', 'Insérer au curseur']];
+  const R = p.reglages, vide = !tout, piste = p.pistes.find((x) => x.id === p.active), rec = prise?.etape === 'rec';
+  const choixMode = principale ? [['fin', 'À la suite'], ['curseur', 'Refaire à partir du curseur'], ['inserer', 'Insérer au curseur']] : [['dessus', 'Au curseur'], ['fin', 'À la suite']];
   return (
     <div className="antenne voix">
       <header className="voix-tete">
         <button onClick={fermer} disabled={enCours || !!attend}>{attend ? 'Envoi…' : 'Mes voix off'}</button>
         <input aria-label="Nom de la voix off" value={p.nom} maxLength={80} onChange={(e) => change({ nom: e.target.value })} />
-        {enLigne && <span className="voix-enligne" role="status">{enLigne}</span>}
+        {enLigne && <span className="voix-enligne" role="status">{enLigne === 'Gardé en ligne' && L.change(p) ? 'Modifié, envoi dans un instant' : enLigne}</span>}
         <button className="voix-fort" disabled={vide || enCours} onClick={() => { stop(); setEnvoi({ nom: p.nom.trim() || 'Voix off', sorte: 'voiceover', etat: '' }); }}>Ajouter à la radio</button>
       </header>
       <main className="voix-corps">
         {avis && <p role="status" className="voix-avis">{avis}<button onClick={() => setAvis('')}>Fermer</button></p>}
         <section className="voix-piste" aria-label="Montage">
-          <OndeVoix resume={rendu?.resume} total={total} joints={M.joints(p.morceaux).map((x) => x / FE)} curseur={curseur} selection={selection} vue={vue} lireTete={lireTete} lirePrise={lirePrise} large={boucle} surCurseur={(t) => { setCurseur(Math.min(t, total)); if (joue && !boucle) { ecouteur.current.jouer(t + (renduInfo.current?.intro || 0)); } }} surSelection={setSelection} />
+          <div className="voix-pistes" data-plusieurs={p.pistes.length > 1 ? 'oui' : 'non'}>
+            {p.pistes.map((x) => {
+              const la = x.id === p.active;
+              return (
+                <div key={x.id} className="piste" data-active={la ? 'oui' : 'non'} data-muette={(solo ? solo !== x.id : x.muette) ? 'oui' : 'non'}>
+                  {p.pistes.length > 1 && (
+                    <div className="piste-tete">
+                      <input aria-label="Nom de la piste" value={x.nom} maxLength={40} onFocus={() => !enCours && prendrePiste(x.id)} onChange={(e) => changerPiste(x.id, { nom: e.target.value })} />
+                      <div>
+                        <button aria-pressed={x.muette} aria-label={`Couper ${x.nom}`} title="Couper cette piste" onClick={() => changerPiste(x.id, { muette: !x.muette })} disabled={enCours}>M</button>
+                        <button aria-pressed={solo === x.id} aria-label={`Écouter ${x.nom} seule`} title="Écouter cette piste seule" onClick={() => setSolo(solo === x.id ? '' : x.id)} disabled={enCours}>S</button>
+                        <input type="range" min="0" max="150" value={x.volume} aria-label={`Volume de ${x.nom}`} title={`Volume ${x.volume} %`} onChange={(e) => changerPiste(x.id, { volume: +e.target.value })} />
+                        {x.id !== p.pistes[0].id && <button aria-label={`Supprimer ${x.nom}`} title="Supprimer cette piste" onClick={() => retirerPiste(x.id)} disabled={enCours}>×</button>}
+                      </div>
+                    </div>
+                  )}
+                  <OndeVoix resume={x.morceaux.length ? rendu?.infos[x.id]?.resume : null} total={p.pistes.length > 1 ? cadre : tout} joints={M.joints(x.morceaux).map((t) => t / FE)} active={la} curseur={curseur} selection={la ? selection : null} vue={vue} lireTete={lireTete} lirePrise={la ? lirePrise : undefined} large={boucle}
+                    zones={M.blocs(x.morceaux).map(([a, b]) => [a / FE, b / FE])} surDeplacer={main && !enCours ? (a, b, d) => { memoriser(); const n = M.deplacer(x.morceaux, ech(a), ech(b), ech(a + d)); poserP(M.choisirPiste({ ...p, pistes: p.pistes.map((y) => (y.id === x.id ? { ...y, morceaux: n } : y)) }, x.id)); setPassages(null); setSelection(null); setMode(x.id === p.pistes[0].id ? 'fin' : 'dessus'); } : undefined}
+                    surCurseur={(t) => { if (enCours) return; prendrePiste(x.id); const c = p.pistes.length > 1 ? t : Math.min(t, tout); setCurseur(c); if (joue && !boucle) ecouteur.current.jouer(t + (renduInfo.current?.intro || 0)); }}
+                    surSelection={(z) => { if (enCours) return; prendrePiste(x.id); setSelection(z); }} />
+                </div>
+              );
+            })}
+          </div>
           {vide && !enCours && <p className="voix-vide">{boucle ? 'Glisse ici pour choisir la longueur de la boucle, puis enregistre.' : 'Appuie sur « Enregistrer » et parle. Ta voix se dessinera ici.'}</p>}
           {enCours && !rec && <div className="voix-prise" role="status"><b data-grand={prise.etape === 'compte' ? 'oui' : 'non'}>{prise.etape === 'compte' ? prise.n : { ouverture: 'Le micro s’ouvre…', avant: 'Écoute, puis reprends…', fin: 'Je garde ta prise…' }[prise.etape]}</b></div>}
           {enCours && <div className="voix-entree"><span role="status">{rec ? `Ça enregistre, ${heure(sec)}${boucle ? `, tour ${btour}` : ''}` : 'Prépare-toi'}</span><div className="voix-niveau" ref={niveauEl} data-etat="faible"><i /></div></div>}
-          {loupe.zoom > 1 && total > 0 && <input className="voix-defile" type="range" min="0" max={Math.max(0.01, total - vue.duree)} step="0.01" value={vue.debut} onChange={(e) => setLoupe({ ...loupe, debut: +e.target.value })} aria-label="Avancer dans l’onde" />}
+          {!enCours && (
+            <div className="voix-ajout">
+              <button onClick={() => nouvellePiste('voix')} disabled={p.pistes.length >= M.PISTES_MAX}>+ Piste voix</button>
+              <button onClick={() => nouvellePiste('son')} disabled={p.pistes.length >= M.PISTES_MAX}>+ Piste son ou jingle</button>
+              {!vide && <button aria-pressed={main} onClick={() => setMain(!main)} title="Prends un son et glisse-le le long de la timeline">Déplacer</button>}
+            </div>
+          )}
+          {loupe.zoom > 1 && tout > 0 && <input className="voix-defile" type="range" min="0" max={Math.max(0.01, cadre - vue.duree)} step="0.01" value={vue.debut} onChange={(e) => setLoupe({ ...loupe, debut: +e.target.value })} aria-label="Avancer dans l’onde" />}
           <div className="voix-commandes">
             {rec || prise?.etape === 'fin' ? <button className="voix-rec" data-rec="oui" onClick={() => finir()} disabled={!rec}>Arrêter</button>
               : enCours ? <button className="voix-rec" onClick={abandonner}>Annuler la prise</button>
@@ -417,10 +497,10 @@ export default function Voix() {
               <button className="voix-boucle" onClick={() => { setBoucle(!boucle); if (joue) stop(); }} aria-pressed={boucle} title="Écoute et enregistrement tournent en boucle sur la partie choisie"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11a7 7 0 0 1 7-6h8M16 2l3 3-3 3M20 13a7 7 0 0 1-7 6H5M8 22l-3-3 3-3" /></svg>Boucle</button>
               <button onClick={annuler} disabled={!histo.passe.length}>Annuler</button>
               <button onClick={refaire} disabled={!histo.futur.length}>Rétablir</button>
-              <span className="voix-temps">{selection ? `${(sb - sa).toFixed(1).replace('.', ',')} s choisies` : `${heure(curseur)} / ${heure(total)}`}</span>
+              <span className="voix-temps">{selection ? `${(sb - sa).toFixed(1).replace('.', ',')} s choisies` : `${heure(curseur)} / ${heure(tout)}`}</span>
               <span className="voix-loupe">
                 <button aria-label="Dézoomer" onClick={() => setLoupe({ ...loupe, zoom: Math.max(1, loupe.zoom / 2) })} disabled={loupe.zoom <= 1}>−</button>
-                <button aria-label="Zoomer" onClick={() => { const c = selection ? (sa + sb) / 2 : curseur, z = Math.min(64, loupe.zoom * 2); setLoupe({ zoom: z, debut: c - total / z / 2 }); }} disabled={vide || total / loupe.zoom < 1}>+</button>
+                <button aria-label="Zoomer" onClick={() => { const c = selection ? (sa + sb) / 2 : curseur, z = Math.min(64, loupe.zoom * 2); setLoupe({ zoom: z, debut: c - cadre / z / 2 }); }} disabled={vide || tout / loupe.zoom < 1}>+</button>
               </span>
             </>}
             {calcul !== null && !enCours && <span className="voix-calcul" role="status">{calcul > 0 && calcul < 0.9 ? `Nettoyage ${Math.round(calcul * 100)} %` : 'Calcul…'}</span>}
@@ -440,11 +520,13 @@ export default function Voix() {
                   {selection ? <p>Elle remplacera la partie sélectionnée.</p> : (
                     <div className="voix-choix" role="group">{choixMode.map(([c, n]) => <button key={c} aria-pressed={(mode === c)} onClick={() => setMode(c)}>{n}</button>)}</div>
                   )}
+                  {p.pistes.length > 1 && <Case nom="Entendre les autres pistes en parlant" aide="Avec un casque, sinon le micro les reprend." v={casque} change={setCasque} />}
                   <Case nom="M’entendre 3 secondes avant de reprendre" aide="Pour repartir sur le même ton. Mieux avec un casque." v={avant} change={setAvant} />
                   <h2>Couper et ajuster</h2>
                   <p>{selection ? 'Choisis ce que tu fais de la sélection.' : 'Glisse le doigt ou la souris sur l’onde pour choisir une partie.'}</p>
                   <div className="voix-outils">{outils.filter((o) => o[3]).map(([n, aide, agir]) => <button key={n} onClick={agir} title={aide}>{n}</button>)}</div>
-                  <button className="voix-large" onClick={sansSilences}>Raccourcir tous les silences</button>
+                  {principale && p.pistes.length > 1 && <Case nom="Couper aussi les autres pistes" aide="Quand tu supprimes un passage, tout reste calé." v={lier} change={setLier} />}
+                  {principale && total > 0 && <button className="voix-large" onClick={sansSilences}>Raccourcir tous les silences</button>}
                 </>
               )}
               <h2>Micro</h2>
@@ -452,14 +534,16 @@ export default function Voix() {
                 <option value="">Micro par défaut</option>
                 {micros.filter((m) => m.deviceId && m.deviceId !== 'default').map((m) => <option key={m.deviceId} value={m.deviceId}>{m.label || 'Micro'}</option>)}
               </select>
+              <h2>Ajouter un son</h2>
+              <select aria-label="Son de la radio" value="" onChange={(e) => prendreSon(e.target.value)}><option value="">Prendre dans la radio…</option>{(biblio || []).map((m) => <option key={m.id} value={m.id}>{m.nom}{m.artiste ? `, ${m.artiste}` : ''}</option>)}</select>
               <label className="voix-import">Importer un son<input type="file" accept="audio/*,video/mp4" onChange={importer} /></label>
               {p.prises.length > 0 && (
                 <>
                   <h2>Toutes tes prises</h2>
                   <p>Même coupée ou remplacée, une prise reste ici.</p>
                   <ul className="voix-prises">{p.prises.map((x) => (
-                    <li key={x.id}><b>{x.nom}</b><span>{heure(x.n / FE)}{p.morceaux.some((m) => m.prise === x.id) ? '' : ', pas utilisée'}</span>
-                      <button onClick={() => monter([...p.morceaux, { prise: x.id, de: 0, a: x.n }], total, [total, total + x.n / FE])}>Remettre à la fin</button></li>
+                    <li key={x.id}><b>{x.nom}</b><span>{heure(x.n / FE)}{p.pistes.some((y) => y.morceaux.some((m) => m.prise === x.id)) ? '' : ', pas utilisée'}</span>
+                      <button onClick={() => { const m = [{ prise: x.id, de: 0, a: x.n }]; if (principale) monter([...p.morceaux, ...m], total, [total, total + x.n / FE]); else monter(M.poserSur(p.morceaux, ech(curseur), m), curseur, [curseur, curseur + x.n / FE]); }}>{principale ? 'Remettre à la fin' : 'Poser au curseur'}</button></li>
                   ))}</ul>
                 </>
               )}
@@ -473,11 +557,12 @@ export default function Voix() {
                 <button aria-pressed={effets} onClick={() => setEffets(true)}>Avec effets</button>
                 <button aria-pressed={!effets} onClick={() => setEffets(false)}>Voix d’origine</button>
               </div>
+              {p.pistes.length > 1 && <p className="voix-cible">Effets de la piste <b>{piste.nom}</b></p>}
               <h2>Style</h2>
-              <div className="voix-choix" role="group">{Object.keys(STYLES).map((n) => <button key={n} aria-pressed={p.style === n} onClick={() => { setEffets(true); change({ style: n, reglages: { ...NATUREL, bruit: R.bruit, ronflement: R.ronflement, cible: R.cible, eteint: [], ...STYLES[n] } }); }}>{n}</button>)}</div>
+              <div className="voix-choix" role="group">{Object.keys(STYLES).map((n) => <button key={n} aria-pressed={p.style === n} onClick={() => { setEffets(true); change({ style: n, reglages: { ...NATUREL, bruit: R.bruit, ronflement: R.ronflement, eteint: [], ...STYLES[n] } }); }}>{n}</button>)}</div>
               <RackVoix r={R} regler={reglerTous} mesure={mesure} spectre={() => ecouteur.current?.spectre() || null} suite={[['fond', 'Musique', !!p.fond.id], ['sortie', 'Sortie', true]]} ouvert={onglet} setOuvert={setOnglet} />
               {onglet === 'sortie' && <div className="module"><header><div><h3>Sortie</h3><p>Le volume final. Un limiteur empêche toute saturation.</p></div></header>
-                <div className="voix-choix" role="group">{[[-14, 'Fort, réseaux sociaux'], [-16, 'Normal, radio en ligne'], [-19, 'Doux']].map(([v, n]) => <button key={v} aria-pressed={R.cible === v} onClick={() => regler('cible')(v)}>{n}</button>)}</div>
+                <div className="voix-choix" role="group">{[[-14, 'Fort, réseaux sociaux'], [-16, 'Normal, radio en ligne'], [-19, 'Doux']].map(([v, n]) => <button key={v} aria-pressed={p.cible === v} onClick={() => change({ cible: v })}>{n}</button>)}</div>
               </div>}
               {onglet === 'fond' && <div className="module"><header><div><h3>Musique de fond</h3><p>Elle descend quand tu parles et remonte toute seule.</p></div></header>
                 <label className="voix-curseur"><span><b>Musique de fond</b></span>

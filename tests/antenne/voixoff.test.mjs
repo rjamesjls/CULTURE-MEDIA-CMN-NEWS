@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reglagesValides, filtresEq, reponse, actifs, baisseComp, reglageComp, FE, STYLES, NATUREL, niveau, crete, limiter, deesser, compresser, porte, traiter, mixer, filtre, passer } from '../../src/lib/antenne/voix/traitement.js';
-import { duree, couper, supprimer, taire, extraire, remplacer, volume, fondu, assembler, silences, joints } from '../../src/lib/antenne/voix/montage.js';
+import { avecPistes, blocs, deplacer, poserSur, prisesUtiles, replier, duree, couper, supprimer, taire, extraire, remplacer, volume, fondu, assembler, silences, joints } from '../../src/lib/antenne/voix/montage.js';
 
 const sinus = (f, s, g = 0.5) => Float32Array.from({ length: s * FE }, (_, i) => g * Math.sin((2 * Math.PI * f * i) / FE));
 const rms = (x, a = 0, b = x.length) => { let s = 0; for (let i = a; i < b; i++) s += x[i] * x[i]; return Math.sqrt(s / (b - a)); };
@@ -82,4 +82,14 @@ test('mesures : les aiguilles suivent les effets', () => {
   const m = {}; traiter(voix(), { ...NATUREL, compression: 80, souffles: 60 }, m);
   assert.ok(m.compression.some((v) => v > 3) && m.souffles.some((v) => v > 5) && m.deesseur.length === m.compression.length);
   const n = {}; traiter(voix(), { ...NATUREL, eteint: ['compression', 'souffles', 'deesseur'] }, n); assert.deepEqual(n, {});
+});
+test('pistes : poser et déplacer sans décaler la suite', () => {
+  const a = { prise: 'a', de: 0, a: 100 }, b = { prise: 'b', de: 0, a: 50 };
+  const l = poserSur([], 200, [a]); assert.deepEqual(l, [{ silence: 200 }, a]); assert.deepEqual(blocs(l), [[200, 300]]);
+  const m = poserSur(l, 0, [b]); assert.deepEqual(m, [b, { silence: 150 }, a]);
+  assert.deepEqual(deplacer(m, 200, 300, 60), [b, { silence: 10 }, a]); assert.deepEqual(deplacer(m, 0, 50, 400), [{ silence: 200 }, a, { silence: 100 }, b]);
+  assert.deepEqual(poserSur(l, 250, [b]), [{ silence: 200 }, { ...a, a: 50 }, b]); assert.equal(duree(deplacer(m, 200, 300, -5)), 100);
+  const p = avecPistes({ id: 'x', morceaux: [a], reglages: { cible: -14 }, style: 'Radio' }); assert.equal(p.cible, -14); assert.equal(p.pistes[0].morceaux[0], a);
+  const q = replier({ ...p, morceaux: [b] }); assert.deepEqual(q.pistes[0].morceaux, [b]); assert.deepEqual(prisesUtiles({ pistes: [...p.pistes, { morceaux: [b] }] }), ['a', 'b']);
+  assert.equal(avecPistes({ ...q, active: 'disparue' }).active, q.pistes[0].id);
 });

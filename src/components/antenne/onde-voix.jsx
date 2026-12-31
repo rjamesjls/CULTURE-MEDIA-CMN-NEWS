@@ -1,26 +1,21 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import { FE } from '@/lib/antenne/voix/traitement';
+import { PAS } from '@/lib/antenne/voix/montage';
 
-const PAS = 256;
-export function resumer(x) {
-  const n = Math.ceil(x.length / PAS), r = new Float32Array(n);
-  for (let k = 0; k < n; k++) { let m = 0; for (let i = k * PAS, j = Math.min(x.length, i + PAS); i < j; i++) { const v = Math.abs(x[i]); if (v > m) m = v; } r[k] = m; }
-  return r;
-}
 const temps = (s, fin) => `${Math.floor(s / 60)}:${(s % 60).toFixed(fin ? 1 : 0).padStart(fin ? 4 : 2, '0')}`;
 
 /** Onde du montage : un appui place le curseur, un glissé sélectionne, les bords de la sélection se tirent. */
-export default function OndeVoix({ resume, total, joints, curseur, selection, vue, lireTete, lirePrise, large, surCurseur, surSelection }) {
+export default function OndeVoix({ resume, total, joints, curseur, selection, vue, lireTete, lirePrise, large, active = true, zones, surDeplacer, surCurseur, surSelection }) {
   const toile = useRef(null), etat = useRef({}), geste = useRef(null);
-  useEffect(() => { etat.current = { resume, total, joints, curseur, selection, vue, lireTete, lirePrise }; });
+  useEffect(() => { etat.current = { resume, total, joints, curseur, selection, vue, lireTete, lirePrise, active }; });
   useEffect(() => {
     const el = toile.current, c = el.getContext('2d');
     let image, avant = '';
     const dessiner = () => {
       image = requestAnimationFrame(dessiner);
       const s = etat.current, d = devicePixelRatio || 1, L = el.clientWidth, H = el.clientHeight;
-      const tete = s.lireTete(), prise = s.lirePrise?.(), cle = [L, H, d, tete, s.curseur, s.selection, s.vue.debut, s.vue.duree, s.total].join();
+      const tete = s.lireTete(), prise = s.lirePrise?.(), cle = [L, H, d, tete, s.curseur, s.selection, s.vue.debut, s.vue.duree, s.total, s.active, geste.current?.bloc?.join()].join();
       if (!prise && !etat.priseVue && cle === avant && s.resume === etat.resumeVu && s.joints === etat.jointsVus) return;
       etat.priseVue = !!prise;
       avant = cle; etat.resumeVu = s.resume; etat.jointsVus = s.joints;
@@ -32,15 +27,21 @@ export default function OndeVoix({ resume, total, joints, curseur, selection, vu
       const micro = prise && prise.de + prise.pics.length * prise.pas;
       if (prise) { duree = Math.max(duree, 8, prise.fin ? prise.fin - prise.de : 0); if (micro > debut + duree * 0.85 || micro < debut) debut = Math.max(0, micro - duree * 0.85); if (prise.fin && prise.fin - prise.de <= duree) debut = Math.max(0, Math.min(debut, prise.de), prise.fin - duree); }
       const X = (t) => ((t - debut) / duree) * L, bas = 24, h = H - bas, mi = h / 2;
-      const [a, b] = s.selection || [0, 0];
+      const [a, b] = s.selection || [0, 0], bloc = geste.current?.bloc;
       if (s.selection) { c.fillStyle = '#0d069b'; c.fillRect(X(a), 0, X(b) - X(a), h); }
       if (s.resume) for (let x = 0; x < L; x += 3) {
         const i = Math.floor(((debut + (x / L) * duree) * FE) / PAS), j = Math.max(i + 1, Math.ceil(((debut + ((x + 3) / L) * duree) * FE) / PAS));
         let m = 0; for (let k = Math.max(0, i); k < j && k < s.resume.length; k++) if (s.resume[k] > m) m = s.resume[k];
         if (i >= s.resume.length) break;
         const v = Math.max(1, Math.min(1, m ** 0.6 * 1.15) * (mi - 8)), t = debut + (x / L) * duree;
-        c.fillStyle = prise && prise.efface && t >= prise.de && t < prise.efface ? '#3a3b48' : s.selection && !prise && t >= a && t < b ? '#ffffff' : '#fcc817';
+        c.fillStyle = bloc && t >= bloc[0] && t < bloc[1] ? '#3a3b48' : !s.active ? '#b08a0c' : prise && prise.efface && t >= prise.de && t < prise.efface ? '#3a3b48' : s.selection && !prise && t >= a && t < b ? '#ffffff' : '#fcc817';
         c.fillRect(x, mi - v, 2, v * 2);
+      }
+      if (bloc && s.resume) {
+        // Le son qu'on déplace, dessiné là où il va tomber.
+        const [x0, x1] = [X(bloc[0] + bloc[2]), X(bloc[1] + bloc[2])];
+        c.fillStyle = '#0d069b'; c.fillRect(x0, 0, x1 - x0, h); c.fillStyle = '#ffffff';
+        for (let x = Math.max(0, x0); x < Math.min(L, x1); x += 3) { const t = debut + (x / L) * duree - bloc[2], i = Math.floor((t * FE) / PAS), j = Math.max(i + 1, Math.ceil(((t + (3 / L) * duree) * FE) / PAS)); let m = 0; for (let k = Math.max(0, i); k < j && k < s.resume.length; k++) if (s.resume[k] > m) m = s.resume[k]; const v = Math.max(1, Math.min(1, m ** 0.6 * 1.15) * (mi - 8)); c.fillRect(x, mi - v, 2, v * 2); }
       }
       c.fillStyle = '#ffffff';
       for (const t of s.joints) { const x = X(t); if (x > 0 && x < L) for (let y = 4; y < h; y += 9) c.fillRect(x - 0.5, y, 1, 4); }
@@ -77,17 +78,23 @@ export default function OndeVoix({ resume, total, joints, curseur, selection, vu
     if (e.button || (!total && !large) || lirePrise?.()) return;
     toile.current.setPointerCapture(e.pointerId);
     const t = lieu(e), pres = ((e.pointerType === 'mouse' ? 9 : 22) / toile.current.clientWidth) * vue.duree;
+    if (surDeplacer) {
+      const z = selection && t >= selection[0] && t <= selection[1] ? selection : zones.find(([x, y]) => t >= x && t <= y);
+      if (z) { geste.current = { t, bloc: [z[0], z[1], 0] }; return; }
+      geste.current = { fixe: t, x: Infinity, bouge: false, rien: true }; return;
+    }
     let fixe = t;
     if (selection) { if (Math.abs(t - selection[0]) < pres) fixe = selection[1]; else if (Math.abs(t - selection[1]) < pres) fixe = selection[0]; }
     geste.current = { fixe, x: e.clientX, bouge: fixe !== t };
   };
   const bouge = (e) => {
     const g = geste.current;
-    if (!g) return;
+    if (!g || g.rien) return;
+    if (g.bloc) { const r = toile.current.getBoundingClientRect(); g.bloc = [g.bloc[0], g.bloc[1], Math.max(-g.bloc[0], vue.debut + ((e.clientX - r.left) / r.width) * vue.duree - g.t)]; return; }
     if (!g.bouge && Math.abs(e.clientX - g.x) < 6) return;
     g.bouge = true;
     const t = lieu(e); surSelection([Math.min(g.fixe, t), Math.max(g.fixe, t)]);
   };
-  const haut = (e) => { const g = geste.current; geste.current = null; if (g && (!g.bouge || Math.abs(lieu(e) - g.fixe) < 0.03)) { surSelection(null); surCurseur(lieu(e)); } };
-  return <canvas ref={toile} className="onde-voix" role="img" aria-label="Onde de ta voix. Glisse dessus pour sélectionner une partie." onPointerDown={bas} onPointerMove={bouge} onPointerUp={haut} onPointerCancel={() => { geste.current = null; }} />;
+  const haut = (e) => { const g = geste.current; geste.current = null; if (g?.bloc) { if (Math.abs(g.bloc[2]) > 0.01) surDeplacer(...g.bloc); else surCurseur(lieu(e)); return; } if (g && (g.rien || !g.bouge || Math.abs(lieu(e) - g.fixe) < 0.03)) { surSelection(null); surCurseur(lieu(e)); } };
+  return <canvas ref={toile} className="onde-voix" data-active={active ? 'oui' : 'non'} data-main={surDeplacer ? 'oui' : 'non'} role="img" aria-label="Onde de ta voix. Glisse dessus pour sélectionner une partie." onPointerDown={bas} onPointerMove={bouge} onPointerUp={haut} onPointerCancel={() => { geste.current = null; }} />;
 }

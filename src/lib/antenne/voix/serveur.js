@@ -1,6 +1,7 @@
 // Projets de voix off en ligne. L'espace est compté et se vide au fur et à mesure :
 // une prise qui ne sert plus part tout de suite, un projet terminé ou oublié 30 jours aussi.
 import { ApiError, bucket, check, db, id } from '@/lib/afoluku-radio/server';
+import { PISTES_MAX, prisesUtiles } from './montage';
 import { radioStorage, signedMediaUrl } from '@/lib/afoluku-radio/storage';
 
 export const PLACE = 150 * 1024 * 1024;
@@ -25,7 +26,7 @@ async function menage() {
 export async function lister(user) {
   try { await menage(); } catch (e) { console.error('Ménage des voix off', e); }
   const { results } = await db().prepare(`SELECT id,projet,version,modifie FROM ${T} WHERE owner_id=? ORDER BY modifie DESC LIMIT 200`).bind(user.id).all();
-  return results.map((r) => { const { nom, morceaux, prises } = JSON.parse(r.projet); return { id: r.id, version: r.version, maj: Number(r.modifie), nom, morceaux, prises }; });
+  return results.map((r) => { const { nom, pistes, morceaux, prises } = JSON.parse(r.projet); return { id: r.id, version: r.version, maj: Number(r.modifie), nom, pistes, morceaux, prises }; });
 }
 async function lire(user, voix) {
   const r = await db().prepare(`SELECT * FROM ${T} WHERE id=?`).bind(id(voix)).first();
@@ -54,11 +55,12 @@ export async function garder(user, { id: voix, version, projet }) {
   id(voix);
   check(Number.isSafeInteger(version) && version >= 0, 'Version invalide.');
   check(projet && typeof projet.nom === 'string' && projet.nom.length <= 80 && Array.isArray(projet.morceaux) && Array.isArray(projet.prises), 'Projet invalide.');
+  check(!projet.pistes || (Array.isArray(projet.pistes) && projet.pistes.length <= PISTES_MAX && projet.pistes.every((x) => Array.isArray(x?.morceaux))), 'Pistes invalides.');
   check(typeof projet.texte === 'string' && projet.texte.length <= 20000, 'Le texte à lire est trop long pour être gardé en ligne.');
-  const sons = await sonsDe(voix), la = new Set(sons.map((s) => s.id)), sert = new Set(projet.morceaux.filter((m) => m?.prise).map((m) => m.prise));
+  const sons = await sonsDe(voix), la = new Set(sons.map((s) => s.id)), sert = new Set(prisesUtiles(projet));
   if ([...sert].some((x) => !la.has(x))) throw new ApiError(409, 'Il manque une prise en ligne.');
-  const { nom, morceaux, reglages, style, fond, texte } = projet;
-  const contenu = JSON.stringify({ nom, morceaux, reglages, style, fond, texte, prises: projet.prises.filter((x) => sert.has(x?.id)).map(({ id: i, nom: n, n: l }) => ({ id: i, nom: String(n).slice(0, 80), n: l })) });
+  const { nom, pistes, active, cible, morceaux, reglages, style, fond, texte } = projet;
+  const contenu = JSON.stringify({ nom, pistes, active, cible, morceaux, reglages, style, fond, texte, prises: projet.prises.filter((x) => sert.has(x?.id)).map(({ id: i, nom: n, n: l }) => ({ id: i, nom: String(n).slice(0, 80), n: l })) });
   const r = await lire(user, voix), t = Date.now();
   if (r) {
     const { meta } = await db().prepare(`UPDATE ${T} SET projet=?,version=version+1,modifie=? WHERE id=? AND version=?`).bind(contenu, t, voix, version).run();

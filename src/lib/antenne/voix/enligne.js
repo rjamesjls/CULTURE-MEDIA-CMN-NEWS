@@ -2,12 +2,12 @@
 import { api } from '@/lib/afoluku-radio/audio';
 import { createClient } from '@/utils/supabase/client';
 import { decoder } from './studio';
+import { prisesUtiles } from './montage';
 import * as P from './projets';
 
 const ADRESSE = '/api/antenne/voix';
-export const contenu = ({ nom, morceaux, reglages, style, fond, texte }) => JSON.stringify({ nom, morceaux, reglages, style, fond, texte });
+export const contenu = ({ nom, pistes, cible, fond, texte }) => JSON.stringify({ nom, pistes, cible, fond, texte });
 export const change = (p) => !p.sync || p.sync.contenu !== contenu(p);
-const utiles = (p) => [...new Set(p.morceaux.filter((m) => m.prise).map((m) => m.prise))];
 
 /** Projets de l'appareil et projets en ligne, réunis. Sans réseau, ceux de l'appareil suffisent. */
 export async function lister() {
@@ -49,7 +49,7 @@ export async function rapporter(id, dire = () => {}) {
 /** Envoie ce qui a changé et rend l'état en ligne du projet. */
 export async function envoyer(p, atelier) {
   const la = new Set(p.sync?.sons || []), photo = contenu(p);
-  for (const son of utiles(p)) {
+  for (const son of prisesUtiles(p)) {
     if (la.has(son)) continue;
     const { fichier } = await atelier.dire('compresser', { id: son });
     const t = await api(ADRESSE, 'POST', { action: 'envoi', voix: p.id, son, taille: fichier.size });
@@ -57,8 +57,8 @@ export async function envoyer(p, atelier) {
     if (error) throw new Error('L’envoi a été coupé.');
     la.add(son);
   }
-  const { nom, morceaux, reglages, style, fond, texte, prises } = p;
-  const r = await api(ADRESSE, 'POST', { action: 'garder', id: p.id, version: p.sync?.version || 0, projet: { nom, morceaux, reglages, style, fond, texte, prises } });
+  const { nom, pistes, active, cible, morceaux, reglages, style, fond, texte, prises } = p;
+  const r = await api(ADRESSE, 'POST', { action: 'garder', id: p.id, version: p.sync?.version || 0, projet: { nom, pistes, active, cible, morceaux, reglages, style, fond, texte, prises } });
   return { version: r.version, sons: r.sons, contenu: photo };
 }
 export const effacer = (id) => api(ADRESSE, 'POST', { action: 'effacer', id });

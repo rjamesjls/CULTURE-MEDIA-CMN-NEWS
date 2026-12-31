@@ -68,3 +68,47 @@ export function silences(x, { mini = 0.7, garder = 0.35 } = {}) {
   }
   return zones.reverse();
 }
+
+/* ---------- Pistes ---------- */
+export const PISTES_MAX = 8;
+// La piste choisie est recopiée en haut du projet (morceaux, reglages, style) : tout l'écran travaille sur elle.
+const CHAMPS = ['morceaux', 'reglages', 'style'];
+const copier = (x) => Object.fromEntries(CHAMPS.map((k) => [k, x[k]]));
+export function avecPistes(p) {
+  if (p.pistes?.length) return choisirPiste(p, p.pistes.some((x) => x.id === p.active) ? p.active : p.pistes[0].id);
+  const id = `piste-${p.id}`;
+  return { ...p, cible: p.cible ?? p.reglages?.cible ?? -16, active: id, pistes: [{ id, nom: 'Voix', sorte: 'voix', volume: 100, muette: false, ...copier(p) }] };
+}
+export const choisirPiste = (p, id) => ({ ...p, active: id, ...copier(p.pistes.find((x) => x.id === id)) });
+/** Range la piste choisie dans la liste après un changement. */
+export const replier = (p) => (p?.pistes ? { ...p, pistes: p.pistes.map((x) => (x.id === p.active ? { ...x, ...copier(p) } : x)) } : p);
+export const longueur = (p) => Math.max(0, ...(p.pistes || [p]).map((x) => duree(x.morceaux)));
+export const prisesUtiles = (p) => [...new Set((p.pistes || [p]).flatMap((x) => x.morceaux).filter((m) => m.prise).map((m) => m.prise))];
+
+/** Réunit les silences voisins et retire celui de la fin. */
+export function ranger(l) {
+  const r = [];
+  for (const m of l) { if (!long(m)) continue; const d = r.at(-1); if (m.silence !== undefined && d?.silence !== undefined) r[r.length - 1] = { silence: d.silence + m.silence }; else r.push(m); }
+  while (r.at(-1)?.silence !== undefined) r.pop();
+  return r;
+}
+/** Zones de son d'un seul tenant : [début, fin]. */
+export function blocs(l) {
+  const r = []; let t = 0;
+  for (const m of l) { const n = long(m); if (m.silence === undefined) { if (r.length && r.at(-1)[1] === t) r.at(-1)[1] = t + n; else r.push([t, t + n]); } t += n; }
+  return r;
+}
+/** Pose des morceaux à un instant, sans décaler la suite. */
+export function poserSur(l, de, neufs) {
+  const n = duree(neufs), fin = duree(l), base = fin < de + n ? [...l, { silence: de + n - fin }] : l;
+  return ranger(remplacer(base, de, de + n, neufs));
+}
+export const deplacer = (l, a, b, de) => poserSur(taire(l, a, b), Math.max(0, de), extraire(l, a, b));
+
+export const PAS = 256;
+/** Crêtes tous les 256 échantillons, pour dessiner l'onde. */
+export function resumer(x) {
+  const n = Math.ceil(x.length / PAS), r = new Float32Array(n);
+  for (let k = 0; k < n; k++) { let m = 0; for (let i = k * PAS, j = Math.min(x.length, i + PAS); i < j; i++) { const v = Math.abs(x[i]); if (v > m) m = v; } r[k] = m; }
+  return r;
+}
