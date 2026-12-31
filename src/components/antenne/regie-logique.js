@@ -23,10 +23,29 @@ const RIEN = {
   bips: [],
 };
 // Changements à transmettre au public, et réglages personnels à retrouver au prochain passage.
-const DIFFUSE = ['cours', 'file', 'lecture', 'pos', 'boucle', 'alea', 'trDef', 'camera', 'video', 'direct', 'parle', 'bAnt', 'logo', 'mention', 'volBip', 'v'];
-const MEMO = ['listeB', 'bs', 'volPre', 'volDir'];
+const DIFFUSE = [
+  'cours',
+  'file',
+  'lecture',
+  'pos',
+  'boucle',
+  'alea',
+  'trDef',
+  'camera',
+  'video',
+  'direct',
+  'parle',
+  'bAnt',
+  'ecran',
+  'logo',
+  'mention',
+  'volBip',
+  'v',
+];
+const MEMO = ['scenes', 'sAnt', 'listeB', 'bs', 'volPre', 'volDir'];
 const ONGLETS = {
   Antenne: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3',
+  Scènes: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   Musique: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0',
 };
 
@@ -115,6 +134,48 @@ export default class RegieLogique extends Component {
     volPre: 70,
     volDir: 15,
     dep: null,
+    scene: null,
+    sAnt: null,
+    sEdit: false,
+    ecran: null,
+    scenes: [
+      {
+        id: 'ouverture',
+        nom: 'Ouverture',
+        source: 'Écran',
+        titre: 'DEN SAMA FU WI',
+        texte: 'Ça commence dans un instant',
+        couleur: 'Jaune',
+        bande: null,
+        logo: true,
+        mention: 'Aucune',
+      },
+      { id: 'animateur', nom: 'Animateur', source: 'Caméra', titre: '', texte: '', couleur: 'Jaune', bande: 'animateur', logo: true, mention: 'Direct' },
+      { id: 'invite', nom: 'Invité', source: 'Caméra', titre: '', texte: '', couleur: 'Jaune', bande: 'invite', logo: true, mention: 'Direct' },
+      { id: 'clip', nom: 'Clip', source: 'Clip', titre: '', texte: '', couleur: 'Jaune', bande: null, logo: true, mention: 'Aucune' },
+      {
+        id: 'pause',
+        nom: 'Pause',
+        source: 'Écran',
+        titre: 'On revient tout de suite',
+        texte: 'Reste avec nous, la musique continue',
+        couleur: 'Bleu',
+        bande: null,
+        logo: true,
+        mention: 'Aucune',
+      },
+      {
+        id: 'fin',
+        nom: 'Fin',
+        source: 'Écran',
+        titre: 'Merci d’avoir écouté',
+        texte: 'À très vite sur AFOLUKU Radio',
+        couleur: 'Noir',
+        bande: null,
+        logo: true,
+        mention: 'Aucune',
+      },
+    ],
     logo: true,
     mention: 'Direct',
     bs: null,
@@ -314,6 +375,7 @@ export default class RegieLogique extends Component {
       video: s.video,
       parle: s.parle,
       bande: s.bAnt,
+      ecran: s.ecran,
       logo: s.logo,
       mention: s.mention,
     };
@@ -352,7 +414,7 @@ export default class RegieLogique extends Component {
       const titres = prog.titres.filter((t) => par.has(t.id)).map((t) => this.titreDe(par.get(t.id), t));
       this.debut = prog.debut;
       this.pause = prog.pause;
-      const { listeB, bs, volPre, volDir } = d.reglages;
+      const { scenes, sAnt, listeB, bs, volPre, volDir } = d.reglages;
       this.enInterne(() =>
         this.setState({
           pret: true,
@@ -375,10 +437,12 @@ export default class RegieLogique extends Component {
           camera: prog.camera,
           video: prog.video,
           bAnt: prog.bande,
+          ecran: prog.ecran || null,
           logo: prog.logo,
           mention: prog.mention,
           ...(silencieux ? { edit: null, pre: null, trOuv: null } : {}),
           ...(listeB ? { listeB } : {}),
+          ...(scenes ? { scenes, sAnt: sAnt ?? null } : {}),
           ...(bs !== undefined ? { bs } : {}),
           ...(volPre !== undefined ? { volPre } : {}),
           ...(volDir !== undefined ? { volDir } : {}),
@@ -415,7 +479,7 @@ export default class RegieLogique extends Component {
           appareil: this.appareil,
           revision: this.revision,
           programme: this.versProgramme(),
-          reglages: { listeB: s.listeB, bs: s.bs, volPre: s.volPre, volDir: s.volDir },
+          reglages: { scenes: s.scenes, sAnt: s.sAnt, listeB: s.listeB, bs: s.bs, volPre: s.volPre, volDir: s.volDir },
         }),
       });
       const d = await r.json();
@@ -1125,12 +1189,42 @@ export default class RegieLogique extends Component {
       ed = E && eT ? E : null;
     this.prepBarres();
     const clip = s.cours.video !== false,
-      P = !s.video ? 'Onde' : s.camera && s.direct ? 'Caméra' : clip ? 'Clip' : 'Onde';
+      P = !s.video ? 'Onde' : s.ecran ? 'Écran' : s.camera && s.direct ? 'Caméra' : clip ? 'Clip' : 'Onde';
     const T = this.titrePre(),
       ici = T.id === s.cours.id,
       clipT = T.video !== false,
-      prev = s.prev === 'Clip' && !clipT ? 'Onde' : s.prev,
-      pareil = prev === P && (prev === 'Caméra' || ici);
+      prev = s.prev === 'Clip' && !clipT ? 'Onde' : s.prev;
+    const CAMERA = PRET.camera,
+      LOGONOIR = '/antenne/logo-noir.png',
+      LOGOBLANC = '/antenne/logo-blanc.png';
+    // Une scène garde une image, une bande, le logo et la mention. Elle se prépare dans Preview.
+    const sc = s.scenes.find((x) => x.id === s.scene && x.source === s.prev) || null;
+    const ecrP = s.prev === 'Écran' && sc ? { titre: sc.titre, texte: sc.texte, couleur: sc.couleur } : null;
+    const pLogo = sc ? sc.logo : s.logo;
+    const teinte = (x) =>
+      ({ Noir: { fond: '#030304', encre: '#FCC817', img: LOGOBLANC }, Bleu: { fond: '#0D069B', encre: '#FFFFFF', img: LOGOBLANC } })[x && x.couleur] || {
+        fond: 'linear-gradient(100deg, #FFE98F 0%, #FCC817 50%, #F59E00 100%)',
+        encre: '#030304',
+        img: LOGONOIR,
+      };
+    const majS = (x, plus) => sc && set({ scenes: s.scenes.map((y) => (y.id === sc.id ? { ...y, ...x } : y)), ...plus });
+    const puce = (nom, actif, choisir, non = false) => ({
+      nom,
+      actif,
+      choisir,
+      non,
+      fond: actif ? blanc : '#3A3B48',
+      texte: actif ? noir : non ? '#A9ABBD' : blanc,
+    });
+    const pareil =
+      (prev === 'Écran'
+        ? P === prev && !!ecrP && ['titre', 'texte', 'couleur'].every((k) => ecrP[k] === s.ecran[k])
+        : prev === P && (prev === 'Caméra' || ici)) &&
+      (!sc ||
+        prev === 'Onde' ||
+        (sc.logo === s.logo &&
+          sc.mention === s.mention &&
+          (prev !== 'Caméra' || (s.bAnt ? s.bAnt.id : null) === (sc.bande && s.listeB.some((b) => b.id === sc.bande && b.haut.trim()) ? sc.bande : null))));
     const lit = s.tete !== null,
       rang = (t) => {
         const l = lit && T.id === t.id;
@@ -1163,13 +1257,15 @@ export default class RegieLogique extends Component {
       des = debut ? 'à partir de ' + this.duree(Math.floor(debut)) + ', ' : '';
     const effet = pareil
       ? 'Preview et antenne montrent la même chose.'
-      : prev === 'Caméra'
-        ? 'Le public verra ta caméra. La musique continue.'
-        : ici
-          ? prev === 'Clip'
-            ? 'Le public verra le clip de ' + T.nom + '.'
-            : 'Le public gardera la musique, sans image.'
-          : T.nom + ' démarrera tout de suite, ' + des + (prev === 'Clip' ? 'avec son clip.' : 'sans image.');
+      : prev === 'Écran'
+        ? 'Le public verra ton carton. La musique continue.'
+        : prev === 'Caméra'
+          ? 'Le public verra ta caméra. La musique continue.'
+          : ici
+            ? prev === 'Clip'
+              ? 'Le public verra le clip de ' + T.nom + '.'
+              : 'Le public gardera la musique, sans image.'
+            : T.nom + ' démarrera tout de suite, ' + des + (prev === 'Clip' ? 'avec son clip.' : 'sans image.');
     const cle = (x) =>
         x
           .normalize('NFD')
@@ -1213,8 +1309,89 @@ export default class RegieLogique extends Component {
         non: (nom === 'Clip' && !clipT) || (nom === 'Caméra' && !PRET.camera),
         fond: prev === nom ? blanc : '#3A3B48',
         texte: prev === nom ? noir : (nom === 'Clip' && !clipT) || (nom === 'Caméra' && !PRET.camera) ? '#A9ABBD' : blanc,
-        choisir: () => set({ prev: nom }),
+        choisir: () => set({ prev: nom, scene: null }),
       })),
+      pEcr: prev === 'Écran',
+      pEcrTitre: ecrP ? ecrP.titre : '',
+      pEcrTexte: ecrP ? ecrP.texte : '',
+      pEcrFond: teinte(ecrP).fond,
+      pEcrEncre: teinte(ecrP).encre,
+      pEcrLogo: pLogo,
+      pEcrImg: teinte(ecrP).img,
+      aEcr: P === 'Écran',
+      aEcrTitre: s.ecran ? s.ecran.titre : '',
+      aEcrTexte: s.ecran ? s.ecran.texte : '',
+      aEcrFond: teinte(s.ecran).fond,
+      aEcrEncre: teinte(s.ecran).encre,
+      aEcrLogo: s.logo,
+      aEcrImg: teinte(s.ecran).img,
+      scenes: s.scenes.map((x) => {
+        const non = x.source === 'Caméra' && !CAMERA,
+          antenne = x.id === s.sAnt && x.source === P,
+          actif = !!sc && sc.id === x.id,
+          t = x.source === 'Écran' ? teinte(x) : { fond: '#030304', encre: '#FCC817' };
+        return {
+          nom: x.nom || 'Sans nom',
+          non,
+          actif,
+          cadre: antenne ? rouge : actif ? blanc : '#2A2B36',
+          fond: t.fond,
+          encre: t.encre,
+          dessin: x.source !== 'Écran',
+          icone: { Caméra: 'M3 7h11v10H3zM14 11l7-4v10l-7-4', Clip: 'M4 5h16v14H4zM10 9l5 3-5 3z', Onde: 'M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4', Écran: '' }[
+            x.source
+          ],
+          titre: x.source === 'Écran' ? x.titre : '',
+          etat: non
+            ? 'Bientôt, avec ta caméra'
+            : antenne
+              ? 'À l’antenne'
+              : actif
+                ? 'Dans Preview'
+                : { Caméra: 'Caméra', Clip: 'Clip', Onde: 'Onde', Écran: 'Carton' }[x.source],
+          etatC: antenne ? '#FCC817' : '#D6D7E0',
+          aide: 'Préparer la scène ' + (x.nom || 'sans nom') + (antenne ? ', à l’antenne' : ''),
+          choisir: () => {
+            this.finEcoute();
+            set({ scene: x.id, prev: x.source, sEdit: s.sEdit && s.scene === x.id, ...(x.source === 'Caméra' ? { bs: x.bande } : {}) });
+          },
+        };
+      }),
+      sNouvelle: () => {
+        if (s.scenes.length >= 24) return set({ sEdit: false });
+        // Elle part de ce qui est dans Preview.
+        const id = 's' + Date.now().toString(36),
+          x = sc ? { ...sc } : { source: prev, titre: '', texte: '', couleur: 'Jaune', bande: s.bs, logo: s.logo, mention: s.mention };
+        set({ scenes: [...s.scenes, { ...x, id, nom: 'Scène ' + (s.scenes.length + 1) }], scene: id, prev: x.source, sEdit: true });
+      },
+      sAModif: !!sc && !s.sEdit,
+      sModifier: () => set({ sEdit: true }),
+      sFermer: () => set({ sEdit: false }),
+      sEdition: !!sc && s.sEdit,
+      sSupprimer: () => set({ scenes: s.scenes.filter((x) => x.id !== sc.id), scene: null, sEdit: false, prev: s.prev === 'Écran' ? 'Clip' : s.prev }),
+      sNom: sc ? sc.nom : '',
+      sEcrireNom: (e) => majS({ nom: e.target.value }),
+      sTitre: sc ? sc.titre : '',
+      sEcrireTitre: (e) => majS({ titre: e.target.value }),
+      sTexte: sc ? sc.texte : '',
+      sEcrireTexte: (e) => majS({ texte: e.target.value }),
+      sEcranOui: !!sc && sc.source === 'Écran',
+      sCameraOui: !!sc && sc.source === 'Caméra',
+      sImageOui: !!sc && sc.source !== 'Onde',
+      sImages: ['Caméra', 'Clip', 'Onde', 'Écran'].map((n) =>
+        puce(
+          n === 'Écran' ? 'Carton' : n,
+          !!sc && sc.source === n,
+          () => majS({ source: n, ...(n === 'Écran' && !sc.titre ? { titre: 'AFOLUKU Radio' } : {}) }, { prev: n }),
+          n === 'Caméra' && !CAMERA,
+        ),
+      ),
+      sCouleurs: ['Jaune', 'Noir', 'Bleu'].map((n) => puce(n, !!sc && sc.couleur === n, () => majS({ couleur: n }))),
+      sBandes: [{ id: null, nom: 'Aucune' }, ...s.listeB].map((b) =>
+        puce(b.perso ? b.haut || 'Nouvelle' : b.nom, !!sc && sc.bande === b.id, () => majS({ bande: b.id }, { bs: b.id })),
+      ),
+      sLogos: [true, false].map((n) => puce(n ? 'Affiché' : 'Caché', !!sc && sc.logo === n, () => majS({ logo: n }))),
+      sMentions: ['Direct', 'Live', 'Aucune'].map((n) => puce(n, !!sc && sc.mention === n, () => majS({ mention: n }))),
       preLire: () => this.preLire(),
       preLit: lit,
       preNom: lit ? 'Pause' : 'Préécouter',
@@ -1260,8 +1437,8 @@ export default class RegieLogique extends Component {
       logoTexte: s.logo ? noir : blanc,
       logoRail: s.logo ? noir : '#8C8FA6',
       logoCote: s.logo ? 'flex-end' : 'flex-start',
-      pLogoBlanc: s.logo && prev !== 'Onde',
-      aLogoBlanc: s.logo && P !== 'Onde',
+      pLogoBlanc: pLogo && prev !== 'Onde' && prev !== 'Écran',
+      aLogoBlanc: s.logo && P !== 'Onde' && P !== 'Écran',
       bandes: [{ id: null, nom: 'Aucune' }, ...s.listeB].map((b) => ({
         nom: b.perso ? b.haut || 'Nouvelle' : b.nom,
         actif: s.bs === b.id,
@@ -1343,13 +1520,15 @@ export default class RegieLogique extends Component {
         }
       },
       depIci: () => this.depart(this.lieuPre()),
-      prevNom: prev === 'Caméra' ? 'caméra' : T.nom,
-      antNom: P === 'Caméra' ? 'caméra' : P === 'Clip' ? 'clip' : 'son seul',
-      prevInfo: T.vide
-        ? 'Rien à préécouter'
-        : prev === 'Caméra'
-          ? 'Ta caméra'
-          : (prev === 'Clip' ? 'Clip de ' : 'Son de ') + T.nom + (ici ? '' : ', pas encore lancé'),
+      prevNom: sc ? 'scène ' + sc.nom : prev === 'Caméra' ? 'caméra' : T.nom,
+      antNom: P === 'Écran' ? 'carton' : P === 'Caméra' ? 'caméra' : P === 'Clip' ? 'clip' : 'son seul',
+      prevInfo: sc
+        ? 'Scène ' + sc.nom
+        : T.vide
+          ? 'Rien à préécouter'
+          : prev === 'Caméra'
+            ? 'Ta caméra'
+            : (prev === 'Clip' ? 'Clip de ' : 'Son de ') + T.nom + (ici ? '' : ', pas encore lancé'),
       pareil,
       passerNom: pareil ? 'Déjà à l’antenne' : 'Passer à l’antenne',
       passerFond: pareil ? '#3A3B48' : rouge,
@@ -1359,21 +1538,38 @@ export default class RegieLogique extends Component {
       passer: () => {
         if (pareil) return;
         this.finEcoute();
-        if (prev !== 'Caméra' && !ici) this.jouer(T.id, T.bib && { ...T, id: crypto.randomUUID(), bib: false });
+        const sansTitre = prev === 'Caméra' || prev === 'Écran';
+        if (!sansTitre && !ici) this.jouer(T.id, T.bib && { ...T, id: crypto.randomUUID(), bib: false });
+        // Preview reprend ce qui était à l'antenne, avec sa scène.
+        const avant = s.scenes.find((x) => x.id === s.sAnt && x.source === P);
         this.setState({
-          prev: P,
+          prev: P === 'Écran' && !avant ? 'Clip' : P,
+          scene: avant ? avant.id : null,
+          sAnt: sc ? sc.id : null,
+          sEdit: false,
           edit: null,
           pre: null,
           posPre: null,
           m: s.m + 1,
+          ecran: ecrP,
+          ...(sc ? { logo: sc.logo, mention: sc.mention } : {}),
           ...(prev === 'Caméra'
             ? { camera: true, video: true, direct: true, bAnt: bP }
-            : prev === 'Clip'
-              ? { camera: false, video: true }
-              : { camera: false, video: false }),
+            : prev === 'Écran'
+              ? { video: true }
+              : prev === 'Clip'
+                ? { camera: false, video: true }
+                : { camera: false, video: false }),
         });
       },
-      vu: P === 'Caméra' ? 'Le public voit ta caméra' : P === 'Clip' ? 'Le public voit le clip' : 'Le public a le son, sans image',
+      vu:
+        P === 'Écran'
+          ? 'Le public voit ton carton'
+          : P === 'Caméra'
+            ? 'Le public voit ta caméra'
+            : P === 'Clip'
+              ? 'Le public voit le clip'
+              : 'Le public a le son, sans image',
       cNom: s.cours.nom,
       cInfo: s.cours.info.replace(/, (\d+ min \d+|\d+ s)$/, ''),
       cSec: s.cours.sec,
@@ -1748,6 +1944,7 @@ export default class RegieLogique extends Component {
         aller: () => set({ vue: n }),
       })),
       vA: s.vue === 'Antenne',
+      vS: s.vue === 'Scènes',
       vM: s.vue === 'Musique',
       vP: false,
       vE: false,

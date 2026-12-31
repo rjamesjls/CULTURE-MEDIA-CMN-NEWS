@@ -51,8 +51,11 @@ export function verifierProgramme(d, connus) {
   const bande = d.bande && texte(d.bande.haut, 80).trim()
     ? { id: texte(d.bande.id, 40), emi: texte(d.bande.emi, 80), haut: texte(d.bande.haut, 80), bas: texte(d.bande.bas, 300) }
     : null;
+  const ecran = d.ecran && texte(d.ecran.titre, 60).trim()
+    ? { titre: texte(d.ecran.titre, 60), texte: texte(d.ecran.texte, 120), couleur: ['Jaune', 'Noir', 'Bleu'].includes(d.ecran.couleur) ? d.ecran.couleur : 'Jaune' }
+    : null;
   return {
-    titres, trDef, jingles, bande,
+    titres, trDef, jingles, bande, ecran,
     debut: nombre(d.debut, 0, 1e14) ? Math.round(d.debut) : 0,
     pause: nombre(d.pause, 0, 1e14) ? Math.round(d.pause) : 0,
     boucle: [0, 1, 2].includes(d.boucle) ? d.boucle : base.boucle,

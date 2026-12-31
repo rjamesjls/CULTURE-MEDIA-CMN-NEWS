@@ -246,6 +246,50 @@ export default function VueRegieTelephone({ v }) {
                       </div>
                     </>
                   )}
+                  {v.pEcr && (
+                    <>
+                      <div style={{ position: 'absolute', inset: '0', containerType: 'inline-size' }}>
+                        <div
+                          style={{
+                            boxSizing: 'border-box',
+                            width: '100%',
+                            height: '100%',
+                            padding: '7cqw',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'center',
+                            gap: '2.4cqw',
+                            background: v.pEcrFond,
+                            color: v.pEcrEncre,
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontFamily: 'Montserrat, sans-serif',
+                              fontWeight: '900',
+                              fontStyle: 'italic',
+                              fontSize: '9.6cqw',
+                              lineHeight: '1',
+                              letterSpacing: '-0.04em',
+                              overflowWrap: 'anywhere',
+                            }}
+                          >
+                            {v.pEcrTitre}
+                          </div>
+                          <div style={{ fontWeight: '500', fontSize: '4cqw', lineHeight: '1.3', overflowWrap: 'anywhere' }}>{v.pEcrTexte}</div>
+                          {v.pEcrLogo && (
+                            <>
+                              <img
+                                src={v.pEcrImg}
+                                alt="Logo AFOLUKU"
+                                style={{ position: 'absolute', right: '5cqw', bottom: '4cqw', width: '19cqw', height: 'auto' }}
+                              />
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  )}
                   {v.pExemple && (
                     <>
                       <svg
@@ -484,6 +528,50 @@ export default function VueRegieTelephone({ v }) {
                             </div>
                           </>
                         )}
+                      </div>
+                    </>
+                  )}
+                  {v.aEcr && (
+                    <>
+                      <div style={{ position: 'absolute', inset: '0', containerType: 'inline-size' }}>
+                        <div
+                          style={{
+                            boxSizing: 'border-box',
+                            width: '100%',
+                            height: '100%',
+                            padding: '7cqw',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'center',
+                            gap: '2.4cqw',
+                            background: v.aEcrFond,
+                            color: v.aEcrEncre,
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontFamily: 'Montserrat, sans-serif',
+                              fontWeight: '900',
+                              fontStyle: 'italic',
+                              fontSize: '9.6cqw',
+                              lineHeight: '1',
+                              letterSpacing: '-0.04em',
+                              overflowWrap: 'anywhere',
+                            }}
+                          >
+                            {v.aEcrTitre}
+                          </div>
+                          <div style={{ fontWeight: '500', fontSize: '4cqw', lineHeight: '1.3', overflowWrap: 'anywhere' }}>{v.aEcrTexte}</div>
+                          {v.aEcrLogo && (
+                            <>
+                              <img
+                                src={v.aEcrImg}
+                                alt="Logo AFOLUKU"
+                                style={{ position: 'absolute', right: '5cqw', bottom: '4cqw', width: '19cqw', height: 'auto' }}
+                              />
+                            </>
+                          )}
+                        </div>
                       </div>
                     </>
                   )}
@@ -2948,6 +3036,418 @@ export default function VueRegieTelephone({ v }) {
               ))}
             </div>
           </main>
+        </>
+      )}
+      {v.vS && (
+        <>
+          <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '18px 20px 20px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px 12px', marginBottom: '14px' }}>
+              <h1 style={{ margin: '0', fontFamily: 'Montserrat, sans-serif', fontWeight: '800', fontSize: '22px' }}>Scènes</h1>
+              {v.sAModif && (
+                <>
+                  <button
+                    onClick={v.sModifier}
+                    style={{
+                      flex: 'none',
+                      minHeight: '48px',
+                      padding: '0 20px',
+                      border: '0',
+                      borderRadius: '12px',
+                      fontWeight: '600',
+                      fontSize: '16px',
+                      background: '#3A3B48',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    Modifier « {v.sNom} »
+                  </button>
+                </>
+              )}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
+              {v.scenes.map((x, i_x) => (
+                <Fragment key={i_x}>
+                  <button
+                    onClick={x.choisir}
+                    aria-pressed={x.actif}
+                    disabled={x.non}
+                    aria-label={x.aide}
+                    style={{
+                      boxSizing: 'border-box',
+                      minWidth: '0',
+                      padding: '5px',
+                      border: `3px solid ${x.cadre}`,
+                      borderRadius: '16px',
+                      background: '#2A2B36',
+                      color: '#FFFFFF',
+                      textAlign: 'left',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        boxSizing: 'border-box',
+                        width: '100%',
+                        aspectRatio: '16 / 9',
+                        borderRadius: '9px',
+                        overflow: 'hidden',
+                        padding: '6px 10px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: x.fond,
+                        color: x.encre,
+                        fontFamily: 'Montserrat, sans-serif',
+                        fontWeight: '900',
+                        fontStyle: 'italic',
+                        fontSize: '15px',
+                        lineHeight: '1.1',
+                        letterSpacing: '-0.02em',
+                        textAlign: 'center',
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {x.dessin && (
+                        <>
+                          <svg
+                            width="38"
+                            height="38"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke={x.encre}
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d={x.icone} />
+                          </svg>
+                        </>
+                      )}
+                      {x.titre}
+                    </span>
+                    <span style={{ padding: '0 5px', fontWeight: '600', fontSize: '16px', lineHeight: '1.25', overflowWrap: 'anywhere' }}>{x.nom}</span>
+                    <span style={{ padding: '0 5px 4px', fontSize: '14px', lineHeight: '1.25', color: x.etatC }}>{x.etat}</span>
+                  </button>
+                </Fragment>
+              ))}
+              <button
+                onClick={v.sNouvelle}
+                style={{
+                  boxSizing: 'border-box',
+                  minWidth: '0',
+                  minHeight: '120px',
+                  padding: '10px',
+                  border: '2px dashed #FCC817',
+                  borderRadius: '16px',
+                  background: 'transparent',
+                  color: '#FCC817',
+                  fontWeight: '600',
+                  fontSize: '16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FCC817" strokeWidth="2.4" strokeLinecap="round">
+                  <path d="M12 5V19M5 12H19" />
+                </svg>
+                Nouvelle scène
+              </button>
+            </div>
+            {v.sEdition && (
+              <>
+                <div
+                  role="group"
+                  aria-label="Modifier la scène"
+                  style={{
+                    marginTop: '16px',
+                    padding: '18px',
+                    borderRadius: '16px',
+                    background: '#2A2B36',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+                    gap: '16px',
+                  }}
+                >
+                  <div>
+                    <label htmlFor="scene-nom" style={{ display: 'block', fontWeight: '600', marginBottom: '6px' }}>
+                      Nom de la scène
+                    </label>
+                    <input
+                      id="scene-nom"
+                      type="text"
+                      maxLength="40"
+                      value={v.sNom}
+                      onChange={v.sEcrireNom}
+                      style={{
+                        boxSizing: 'border-box',
+                        width: '100%',
+                        height: '48px',
+                        padding: '0 14px',
+                        border: '0',
+                        borderRadius: '12px',
+                        background: '#FFFFFF',
+                        color: '#030304',
+                        fontFamily: 'Poppins, sans-serif',
+                        fontSize: '16px',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: '600', marginBottom: '6px' }}>Image</div>
+                    <div role="group" aria-label="Image de la scène" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {v.sImages.map((c, i_c) => (
+                        <Fragment key={i_c}>
+                          <button
+                            onClick={c.choisir}
+                            aria-pressed={c.actif}
+                            disabled={c.non}
+                            style={{
+                              minHeight: '44px',
+                              padding: '0 16px',
+                              border: '0',
+                              borderRadius: '22px',
+                              background: c.fond,
+                              color: c.texte,
+                              fontWeight: '600',
+                              fontSize: '15px',
+                            }}
+                          >
+                            {c.nom}
+                          </button>
+                        </Fragment>
+                      ))}
+                    </div>
+                  </div>
+                  {v.sEcranOui && (
+                    <>
+                      <div>
+                        <label htmlFor="scene-titre" style={{ display: 'block', fontWeight: '600', marginBottom: '6px' }}>
+                          Grand titre
+                        </label>
+                        <input
+                          id="scene-titre"
+                          type="text"
+                          maxLength="60"
+                          value={v.sTitre}
+                          onChange={v.sEcrireTitre}
+                          style={{
+                            boxSizing: 'border-box',
+                            width: '100%',
+                            height: '48px',
+                            padding: '0 14px',
+                            border: '0',
+                            borderRadius: '12px',
+                            background: '#FFFFFF',
+                            color: '#030304',
+                            fontFamily: 'Poppins, sans-serif',
+                            fontSize: '16px',
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="scene-texte" style={{ display: 'block', fontWeight: '600', marginBottom: '6px' }}>
+                          Petit texte
+                        </label>
+                        <input
+                          id="scene-texte"
+                          type="text"
+                          maxLength="120"
+                          value={v.sTexte}
+                          onChange={v.sEcrireTexte}
+                          style={{
+                            boxSizing: 'border-box',
+                            width: '100%',
+                            height: '48px',
+                            padding: '0 14px',
+                            border: '0',
+                            borderRadius: '12px',
+                            background: '#FFFFFF',
+                            color: '#030304',
+                            fontFamily: 'Poppins, sans-serif',
+                            fontSize: '16px',
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Couleur</div>
+                        <div role="group" aria-label="Couleur du carton" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                          {v.sCouleurs.map((c, i_c) => (
+                            <Fragment key={i_c}>
+                              <button
+                                onClick={c.choisir}
+                                aria-pressed={c.actif}
+                                disabled={c.non}
+                                style={{
+                                  minHeight: '44px',
+                                  padding: '0 16px',
+                                  border: '0',
+                                  borderRadius: '22px',
+                                  background: c.fond,
+                                  color: c.texte,
+                                  fontWeight: '600',
+                                  fontSize: '15px',
+                                }}
+                              >
+                                {c.nom}
+                              </button>
+                            </Fragment>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {v.sCameraOui && (
+                    <>
+                      <div>
+                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Bande</div>
+                        <div role="group" aria-label="Bande de la scène" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                          {v.sBandes.map((c, i_c) => (
+                            <Fragment key={i_c}>
+                              <button
+                                onClick={c.choisir}
+                                aria-pressed={c.actif}
+                                disabled={c.non}
+                                style={{
+                                  minHeight: '44px',
+                                  padding: '0 16px',
+                                  border: '0',
+                                  borderRadius: '22px',
+                                  background: c.fond,
+                                  color: c.texte,
+                                  fontWeight: '600',
+                                  fontSize: '15px',
+                                }}
+                              >
+                                {c.nom}
+                              </button>
+                            </Fragment>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {v.sImageOui && (
+                    <>
+                      <div>
+                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Logo</div>
+                        <div role="group" aria-label="Logo sur l’image" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                          {v.sLogos.map((c, i_c) => (
+                            <Fragment key={i_c}>
+                              <button
+                                onClick={c.choisir}
+                                aria-pressed={c.actif}
+                                disabled={c.non}
+                                style={{
+                                  minHeight: '44px',
+                                  padding: '0 16px',
+                                  border: '0',
+                                  borderRadius: '22px',
+                                  background: c.fond,
+                                  color: c.texte,
+                                  fontWeight: '600',
+                                  fontSize: '15px',
+                                }}
+                              >
+                                {c.nom}
+                              </button>
+                            </Fragment>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Mention</div>
+                        <div role="group" aria-label="Mention de la scène" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                          {v.sMentions.map((c, i_c) => (
+                            <Fragment key={i_c}>
+                              <button
+                                onClick={c.choisir}
+                                aria-pressed={c.actif}
+                                disabled={c.non}
+                                style={{
+                                  minHeight: '44px',
+                                  padding: '0 16px',
+                                  border: '0',
+                                  borderRadius: '22px',
+                                  background: c.fond,
+                                  color: c.texte,
+                                  fontWeight: '600',
+                                  fontSize: '15px',
+                                }}
+                              >
+                                {c.nom}
+                              </button>
+                            </Fragment>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                    <button
+                      onClick={v.sFermer}
+                      style={{
+                        minHeight: '48px',
+                        padding: '0 20px',
+                        border: '0',
+                        borderRadius: '12px',
+                        fontWeight: '600',
+                        fontSize: '16px',
+                        background: '#FCC817',
+                        color: '#030304',
+                      }}
+                    >
+                      Terminer
+                    </button>
+                    <button
+                      onClick={v.sSupprimer}
+                      style={{
+                        minHeight: '48px',
+                        padding: '0 20px',
+                        border: '0',
+                        borderRadius: '12px',
+                        fontWeight: '600',
+                        fontSize: '16px',
+                        background: '#3A3B48',
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      Supprimer cette scène
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </main>
+          <div style={{ flex: 'none', padding: '12px 20px', background: '#030304' }}>
+            <button
+              onClick={v.passer}
+              disabled={v.pareil}
+              aria-label={v.passerAide}
+              style={{
+                boxSizing: 'border-box',
+                width: '100%',
+                minHeight: '54px',
+                padding: '0 16px',
+                border: '0',
+                borderRadius: '14px',
+                background: v.passerFond,
+                color: v.passerTexte,
+                fontWeight: '600',
+                fontSize: '17px',
+              }}
+            >
+              {v.passerNom}
+            </button>
+            <div aria-live="polite" style={{ marginTop: '6px', fontSize: '14px', lineHeight: '1.35', color: '#D6D7E0' }}>
+              {v.effet}
+            </div>
+          </div>
         </>
       )}
       <nav

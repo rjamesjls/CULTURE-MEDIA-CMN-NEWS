@@ -33,7 +33,7 @@ export default function Ecoute({ lang }) {
       const t = ici?.titres[0];
       setVue((avant) => {
         const suite = (ici?.titres || []).slice(1, 5).map((x) => ({ cle: `${x.uid}:${x.tours || 0}`, nom: x.nom, artiste: x.artiste }));
-        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: ici ? imagePublique(s.programme, t) : 'Onde', logo: s.programme.logo, mention: s.programme.mention, suite };
+        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: ici ? imagePublique(s.programme, t) : 'Onde', ecran: s.programme.ecran || null, logo: s.programme.logo, mention: s.programme.mention, suite };
         return JSON.stringify(neuve) === JSON.stringify(avant) ? avant : neuve;
       });
     };
@@ -65,6 +65,7 @@ export default function Ecoute({ lang }) {
   useEffect(() => { ecoute.current = joue; }, [joue]);
 
   const clip = vue.image === 'Clip';
+  const carton = vue.image === 'Écran' && vue.ecran;
   const visible = video && clip;
   useEffect(() => { lecteur.current?.montrer(visible ? ecran.current : null); }, [visible]);
   useEffect(() => { if (lecteur.current) lecteur.current.volume = volume / 100; }, [volume]);
@@ -118,9 +119,17 @@ export default function Ecoute({ lang }) {
               <span style={{ minWidth: 48 }}>{volume} %</span>
             </label>
           </div>
-          <div className="ecoute-cadre" data-image={visible ? 'oui' : 'non'}>
+          <div className="ecoute-cadre" data-image={visible || carton ? 'oui' : 'non'}>
             <div ref={ecran} style={{ position: 'absolute', inset: 0 }} />
-            {!visible && (
+            {carton && (
+              <div className="ecoute-carton" data-couleur={carton.couleur}>
+                <b>{carton.titre}</b>
+                <span>{carton.texte}</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {vue.logo && <img src={carton.couleur === 'Jaune' ? '/antenne/logo-noir.png' : '/antenne/logo-blanc.png'} alt="" />}
+              </div>
+            )}
+            {!visible && !carton && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className="ecoute-fond" src="/antenne/logo-blanc.png" alt="" />

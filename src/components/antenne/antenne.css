@@ -82,3 +82,13 @@
 /* Le site réserve une place à son menu du bas sur téléphone : ces pages n'ont pas ce menu. */
 body:has(.antenne) { padding-bottom: 0; background: #030304; }
 @media (max-width: 800px) { .ecoute-actions .ecoute-jouer { gap: 8px; white-space: nowrap; font-size: 16px; } }
+
+/* Carton : écran de texte d'une scène */
+.ecoute-cadre { container-type: inline-size; }
+.ecoute-carton { position: absolute; inset: 0; box-sizing: border-box; padding: 7cqw; display: flex; flex-direction: column; justify-content: center; gap: 2.4cqw; background: linear-gradient(100deg, #ffe98f 0%, #fcc817 50%, #f59e00 100%); color: #030304; }
+.ecoute-carton[data-couleur='Noir'] { background: #030304; color: #fcc817; }
+.ecoute-carton[data-couleur='Bleu'] { background: #0d069b; color: #fff; }
+.ecoute-carton b { font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 9.6cqw; line-height: 1; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.ecoute-carton span { font-weight: 500; font-size: 4cqw; line-height: 1.3; overflow-wrap: anywhere; }
+.ecoute-carton img { position: absolute; right: 5cqw; bottom: 4cqw; width: 19cqw; height: auto; }
+.ecoute-cadre:has([data-couleur='Jaune']) { box-shadow: 0 0 0 6px #030304; }

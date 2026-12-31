@@ -150,6 +150,7 @@ export function departs(prog, maintenant) {
 // Ce que l'image doit montrer au public.
 export function imagePublique(prog, titre) {
   if (!prog.video) return 'Onde';
+  if (prog.ecran) return 'Écran';
   if (prog.camera && prog.direct) return 'Caméra';
   return titre?.mime?.startsWith('video/') ? 'Clip' : 'Onde';
 }

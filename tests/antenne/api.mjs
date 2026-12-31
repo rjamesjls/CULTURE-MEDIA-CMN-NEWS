@@ -54,6 +54,13 @@ r = await corriger({ id: B, nom: 'Breaking 2', artiste: 'YoungBoss', sorte: 'mus
 assert.equal(r.data.bibliotheque.find((t) => t.id === B).artiste, 'YoungBoss');
 assert.equal((await corriger({ id: B, nom: ' ', artiste: '', sorte: 'music' })).status, 400);
 assert.equal((await postgres.query('SELECT title FROM afoluku_radio.tracks WHERE id=$1', [B])).rows[0].title, 'BREAKING 2', 'la radio actuelle garde son titre');
+// Carton d'une scène.
+{
+  const ici = (await charger('appareil-un')).data;
+  const pose = async (ecran, revision) => (await poster({ action: 'enregistrer', appareil: 'appareil-un', revision, programme: { ...ici.programme, ecran } })).data.programme.ecran;
+  assert.deepEqual(await pose({ titre: 'Pause', texte: 'x'.repeat(200), couleur: 'Rose', piege: 1 }, ici.revision), { titre: 'Pause', texte: 'x'.repeat(120), couleur: 'Jaune' });
+  assert.equal(await pose({ titre: '  ' }, ici.revision + 1), null);
+}
 // Compteur d'auditeurs.
 const auditeurs = await import('../../src/app/api/antenne/auditeurs/route.js');
 const signe = async (viewerId, sessionId, sequence, active, entetes = {}) => (await auditeurs.POST(new Request('https://afolukutv.test/api/antenne/auditeurs', { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify({ viewerId, sessionId, sequence, active }) }))).status;
