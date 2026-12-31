@@ -1,5 +1,5 @@
 // Atelier de la voix off, hors de l'affichage : nettoyage, montage, effets, mélange et fichier final.
-import { actifs, finir, limiter, mixer, niveau, traiter, FE } from './traitement.js';
+import { actifs, finir, limiter, limiterSortie, mixer, niveau, traiter, FE } from './traitement.js';
 import { assembler, resumer, silences } from './montage.js';
 
 const REPERE = 4800, APRES = 9600; // comme dans enligne.js
@@ -55,13 +55,14 @@ async function preparer({ pistes, effets, cible }, dire) {
   }
   for (const k of pretes.keys()) if (!pistes.some((x) => x.id === k)) pretes.delete(k);
 }
-function melanger({ pistes, effets, musique, cible }) {
+function melanger({ pistes, effets, musique, cible, limiteur }, mesures) {
   const l = pistes.filter((x) => x.audible && x.morceaux.length), n = Math.max(0, ...l.map((x) => pretes.get(x.id).canaux[0].length));
   let canaux = [new Float32Array(n), new Float32Array(n)];
   for (const x of l) { const g = (x.volume ?? 100) / 100; pretes.get(x.id).canaux.forEach((c, k) => { const y = canaux[k]; for (let i = 0; i < c.length; i++) y[i] += c[i] * g; }); }
   if (l.length > 1 || l.some((x) => x.volume > 100)) limiter(canaux);
   const avec = musique && fond && effets && n;
   if (avec) canaux = mixer(canaux, fond, { ...musique, cible });
+  if (n && effets) limiterSortie(canaux, limiteur, mesures);
   return { canaux, intro: avec ? musique.intro || 0 : 0 };
 }
 
@@ -72,11 +73,11 @@ const faire = {
   fond({ canaux }) { fond = canaux; },
   async rendre(d, dire) {
     await preparer(d, dire);
-    const { canaux, intro } = melanger(d);
+    const sortie = {}, { canaux, intro } = melanger(d, sortie);
     dernier = canaux;
     const copie = canaux.map((c) => c.slice());
     const infos = Object.fromEntries(d.pistes.map((x) => [x.id, pretes.get(x.id).info]));
-    return [{ canaux: copie, infos, intro, niveau: niveau(canaux) }, copie.map((c) => c.buffer)];
+    return [{ canaux: copie, infos, intro, niveau: niveau(canaux), sortie }, copie.map((c) => c.buffer)];
   },
   // Les autres pistes seules, à entendre au casque pendant qu'on enregistre.
   async accompagner(d, dire) { await preparer(d, dire); const { canaux, intro } = melanger(d); return [{ canaux: canaux.map((c) => c.slice()), intro }]; },

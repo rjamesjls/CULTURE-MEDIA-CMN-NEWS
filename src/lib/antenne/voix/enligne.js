@@ -6,7 +6,7 @@ import { prisesUtiles } from './montage';
 import * as P from './projets';
 
 const ADRESSE = '/api/antenne/voix';
-export const contenu = ({ nom, pistes, cible, fond, texte }) => JSON.stringify({ nom, pistes, cible, fond, texte });
+export const contenu = ({ nom, pistes, cible, limiteur, fond, texte }) => JSON.stringify({ nom, pistes, cible, limiteur, fond, texte });
 export const change = (p) => !p.sync || p.sync.contenu !== contenu(p);
 
 /** Projets de l'appareil et projets en ligne, réunis. Sans réseau, ceux de l'appareil suffisent. */
@@ -57,8 +57,8 @@ export async function envoyer(p, atelier) {
     if (error) throw new Error('L’envoi a été coupé.');
     la.add(son);
   }
-  const { nom, pistes, active, cible, morceaux, reglages, style, fond, texte, prises } = p;
-  const r = await api(ADRESSE, 'POST', { action: 'garder', id: p.id, version: p.sync?.version || 0, projet: { nom, pistes, active, cible, morceaux, reglages, style, fond, texte, prises } });
+  const { nom, pistes, active, cible, limiteur, morceaux, reglages, style, fond, texte, prises } = p;
+  const r = await api(ADRESSE, 'POST', { action: 'garder', id: p.id, version: p.sync?.version || 0, projet: { nom, pistes, active, cible, limiteur, morceaux, reglages, style, fond, texte, prises } });
   return { version: r.version, sons: r.sons, contenu: photo };
 }
 export const effacer = (id) => api(ADRESSE, 'POST', { action: 'effacer', id });

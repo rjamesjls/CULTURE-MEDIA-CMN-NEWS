@@ -150,3 +150,10 @@
 .antenne.voix .voix-ajout button[aria-pressed='true'] { background: #fcc817; color: #030304; }
 .voix-cible b { color: #fcc817; }
 @media (max-width: 760px) { .voix-pistes[data-plusieurs='oui'] .piste { grid-template-columns: minmax(0, 1fr); gap: 2px; } .piste-tete { flex-direction: row; align-items: center; padding: 2px 8px; } .piste-tete > input { flex: 1 1 90px; width: auto; min-width: 0; } .piste-tete > div { flex: 1 1 200px; } .antenne.voix .piste-tete button { width: 40px; min-height: 40px; } }
+.vumetre[data-micro='oui'] { flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: #1b1c25; gap: 8px 16px; }
+.vumetre[data-micro='oui'] .ecran { flex: 1 1 260px; }
+.vu-micro { flex: 0 0 210px; line-height: 1.25; }
+.vu-micro b { display: block; font-family: Montserrat, sans-serif; font-weight: 900; font-size: 34px; font-variant-numeric: tabular-nums; }
+.vumetre .vu-micro span { font-size: 15px; font-weight: 600; color: #ffe98f; }
+.vumetre .vu-micro span[data-etat='bon'] { color: #7fe08a; }
+.vumetre .vu-micro span[data-etat='fort'] { color: #fff; background: #e30613; padding: 1px 8px; border-radius: 5px; }

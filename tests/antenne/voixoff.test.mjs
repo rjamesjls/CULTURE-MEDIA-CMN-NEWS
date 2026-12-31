@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reglagesValides, filtresEq, reponse, actifs, baisseComp, reglageComp, FE, STYLES, NATUREL, niveau, crete, limiter, deesser, compresser, porte, traiter, mixer, filtre, passer } from '../../src/lib/antenne/voix/traitement.js';
+import { limiterSortie, reglagesValides, filtresEq, reponse, actifs, baisseComp, reglageComp, FE, STYLES, NATUREL, niveau, crete, limiter, deesser, compresser, porte, traiter, mixer, filtre, passer } from '../../src/lib/antenne/voix/traitement.js';
 import { avecPistes, blocs, deplacer, poserSur, prisesUtiles, replier, duree, couper, supprimer, taire, extraire, remplacer, volume, fondu, assembler, silences, joints } from '../../src/lib/antenne/voix/montage.js';
 
 const sinus = (f, s, g = 0.5) => Float32Array.from({ length: s * FE }, (_, i) => g * Math.sin((2 * Math.PI * f * i) / FE));
@@ -92,4 +92,9 @@ test('pistes : poser et déplacer sans décaler la suite', () => {
   const p = avecPistes({ id: 'x', morceaux: [a], reglages: { cible: -14 }, style: 'Radio' }); assert.equal(p.cible, -14); assert.equal(p.pistes[0].morceaux[0], a);
   const q = replier({ ...p, morceaux: [b] }); assert.deepEqual(q.pistes[0].morceaux, [b]); assert.deepEqual(prisesUtiles({ pistes: [...p.pistes, { morceaux: [b] }] }), ['a', 'b']);
   assert.equal(avecPistes({ ...q, active: 'disparue' }).active, q.pistes[0].id);
+});
+test('limiteur final : plus fort, jamais au-dessus du plafond', () => {
+  const v = () => { const x = voix(); return [x, x.slice()]; }, avant = v(), m = {}, apres = limiterSortie(v(), { gain: 12, plafond: -3 }, m);
+  assert.ok(crete(apres[0]) <= 10 ** (-3 / 20) + 1e-4); assert.ok(niveau(apres) > niveau(avant) + 5); assert.ok(m.limiteur.some((x) => x > 1));
+  const off = limiterSortie(v(), { actif: false, gain: 12, plafond: -12 }); assert.ok(Math.abs(niveau(off) - niveau(avant)) < 0.3);
 });

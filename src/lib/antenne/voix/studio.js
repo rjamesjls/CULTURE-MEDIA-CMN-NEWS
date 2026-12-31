@@ -1,6 +1,9 @@
 // Micro, écoute et liaison avec l'atelier de calcul pour la voix off.
 import { FE } from './traitement';
 
+// Niveau d'une entrée : volume moyen et crête, en décibels.
+function mesurer(a, w) { a.getFloatTimeDomainData(w); let s = 0, m = 0; for (const x of w) { s += x * x; if (Math.abs(x) > m) m = Math.abs(x); } return { rms: 10 * Math.log10(s / w.length + 1e-10), crete: 20 * Math.log10(m + 1e-6) }; }
+
 /** Demandes numérotées vers l'atelier. Un rendu dépassé rend null. */
 export class Atelier {
   constructor(surPart = () => {}) {
@@ -67,9 +70,13 @@ export class Micro {
       this.paquets.push(data);
       if ((this.paquets.length * 4096) / this.ctx.sampleRate > DUREE_MAX) this.surFin('La prise a atteint 20 minutes : je l’ai arrêtée et gardée.');
     };
+    // Le même vu-mètre que pour l'écoute, sur le micro.
+    const d = this.ctx.createChannelSplitter(2); s.connect(d);
+    this.vus = Array.from({ length: Math.min(2, s.channelCount) }, (_, c) => { const a = this.ctx.createAnalyser(); a.fftSize = 2048; d.connect(a, c); return a; });
     s.connect(this.noeud).connect(this.ctx.destination); // sortie muette, mais elle garde le nœud en marche
     this.flux.getAudioTracks()[0].onended = () => this.paquets && this.surFin('Le micro a été débranché : j’ai gardé ce qui était enregistré.');
   }
+  vu() { if (!this.vus) return null; this.W ||= new Float32Array(2048); const v = this.vus.map((a) => mesurer(a, this.W)); return v[1] ? v : [v[0], v[0]]; }
   /** Une crête toutes les `pas` secondes. */
   get pas() { return 256 / (this.ctx?.sampleRate || FE); }
   commencer() { this.pics = []; this.paquets = []; this.debut = performance.now(); }
@@ -82,7 +89,7 @@ export class Micro {
     if (!p.length) return null;
     return enMono(await convertir(canaux, fe));
   }
-  fermer() { this.paquets = null; this.flux?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); void this.ctx?.close().catch(() => {}); this.flux = this.ctx = null; }
+  fermer() { this.vus = null; this.paquets = null; this.flux?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); void this.ctx?.close().catch(() => {}); this.flux = this.ctx = null; }
 }
 
 export class Ecouteur {
@@ -103,7 +110,7 @@ export class Ecouteur {
   }
   /** Son en cours d'écoute, en dB par fréquence ; null à l'arrêt. */
   spectre() { if (!this.source) return null; this.S ||= new Uint8Array(this.analyse.frequencyBinCount); this.analyse.getByteFrequencyData(this.S); return { v: this.S, hz: this.ctx.sampleRate / this.analyse.fftSize }; }
-  vu() { if (!this.source) return null; this.W ||= new Float32Array(2048); return this.vus.map((a) => { a.getFloatTimeDomainData(this.W); let s = 0, m = 0; for (const x of this.W) { s += x * x; if (Math.abs(x) > m) m = Math.abs(x); } return { rms: 10 * Math.log10(s / 2048 + 1e-10), crete: 20 * Math.log10(m + 1e-6) }; }); }
+  vu() { if (!this.source) return null; this.W ||= new Float32Array(2048); return this.vus.map((a) => mesurer(a, this.W)); }
   charger(canaux) {
     if (!canaux?.[0].length) { this.stop(); this.son = null; return; }
     const reprise = this.source && this.position();

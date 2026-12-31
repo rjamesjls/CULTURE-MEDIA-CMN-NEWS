@@ -200,14 +200,52 @@ function Bascule({ nom, aide, v, change }) {
   return <button type="button" className="bascule" role="switch" aria-checked={v} title={aide} onClick={() => change(!v)}><i aria-hidden="true" /><b>{nom}</b></button>;
 }
 
-/** Niveaux gauche et droite, avec la crête qui retombe doucement. */
-export function VuMetre({ vu, niveau }) {
-  const pics = useRef([-60, -60]);
-  return <div className="vumetre"><Ecran haut={58} aide="Niveau de sortie" dessin={(c, L, H) => {
-    const v = vu(), X = (d) => borne((d + 48) / 48, 0, 1) * L, h = (H - 22) / 2;
-    [0, 1].forEach((k) => { const d = v ? v[k].rms + 3 : -60, y = k * (h + 3); pics.current[k] = Math.max(v ? v[k].crete : -60, pics.current[k] - 0.4); for (let x = 0; x < L; x += 7) { const s = (x / L) * 48 - 48, on = x < X(d); c.fillStyle = on ? (s > -6 ? C.rouge : s > -14 ? C.or : '#ffe98f') : C.grille; c.fillRect(x, y, 5, h); } c.fillStyle = C.blanc; if (pics.current[k] > -47) c.fillRect(X(pics.current[k]) - 2, y, 3, h); });
-    for (const d of [-36, -24, -12, -6, -3]) mot(c, `${d}`, X(d), H - 7, C.texte, 'center');
-  }} />{niveau !== undefined && <span><b>{niveau.toFixed(1).replace('.', ',')}</b> LUFS</span>}</div>;
+/** Niveaux gauche et droite, avec la crête qui retombe doucement. `micro` ajoute les décibels et un conseil. */
+export function VuMetre({ vu, niveau, micro }) {
+  const pics = useRef([-60, -60]), chiffre = useRef(null), conseil = useRef(null), tenu = useRef({ v: -60, t: 0 });
+  return <div className="vumetre" data-micro={micro ? 'oui' : 'non'}>
+    {micro && <div className="vu-micro"><b ref={chiffre}>−60 dB</b><span ref={conseil} data-etat="faible">Parle pour voir ton niveau</span></div>}
+    <Ecran haut={micro ? 74 : 58} aide={micro ? 'Niveau du micro' : 'Niveau de sortie'} dessin={(c, L, H) => {
+      const v = vu(), X = (d) => borne((d + 48) / 48, 0, 1) * L, h = (H - 22) / 2;
+      if (micro) { c.fillStyle = '#23351f'; c.fillRect(X(-18), 0, X(-6) - X(-18), H - 19); }
+      [0, 1].forEach((k) => { const d = v ? v[k].rms + 3 : -60, y = k * (h + 3); pics.current[k] = Math.max(v ? v[k].crete : -60, pics.current[k] - 0.4); for (let x = 0; x < L; x += 7) { const s = (x / L) * 48 - 48, on = x < X(d); if (!on && micro && s > -18 && s < -6) continue; c.fillStyle = on ? (s > -6 ? C.rouge : s > -14 ? C.or : '#ffe98f') : C.grille; c.fillRect(x, y, 5, h); } c.fillStyle = C.blanc; if (pics.current[k] > -47) c.fillRect(X(pics.current[k]) - 2, y, 3, h); });
+      for (const d of [-36, -24, -18, -12, -6, -3]) mot(c, `${d}`, X(d), H - 7, C.texte, 'center');
+      if (micro && chiffre.current) {
+        const m = v ? Math.max(v[0].crete, v[1].crete) : -60, t = performance.now(), g = tenu.current;
+        if (m > g.v || t - g.t > 1200) { g.v = m; g.t = t; }
+        const e = !v ? 'attente' : g.v > -1 ? 'fort' : g.v > -5 ? 'limite' : g.v > -24 ? 'bon' : 'faible';
+        chiffre.current.textContent = `${Math.max(-60, Math.round(g.v))} dB`.replace('-', '−');
+        conseil.current.dataset.etat = e;
+        conseil.current.textContent = { attente: 'Le micro s’ouvre…', fort: 'Trop fort, ça sature : baisse le gain', limite: 'Un peu fort, recule un peu', bon: 'Bon niveau', faible: 'Trop faible, rapproche-toi' }[e];
+      }
+    }} />
+    {niveau !== undefined && <span><b>{niveau.toFixed(1).replace('.', ',')}</b> LUFS</span>}
+  </div>;
+}
+
+/** Limiteur final, sur tout le mélange. */
+export function Limiteur({ l, regler, mesure }) {
+  return (
+    <section className="module" data-marche={l.actif ? 'oui' : 'non'} aria-label="Limiteur">
+      <header><div><h3>Limiteur</h3><p>Monte le son sans jamais dépasser le plafond. Il agit sur tout le mélange.</p></div>
+        <button type="button" role="switch" className="marche" aria-checked={l.actif} onClick={() => regler({ actif: !l.actif })}>{l.actif ? 'Allumé' : 'Éteint'}</button></header>
+      <Ecran haut={230} tirer={(x, y) => regler({ plafond: Math.round(borne(-y * 24, -12, -0.5) * 2) / 2 })} aide="Son avant et après le limiteur. Tire la ligne rouge pour régler le plafond." dessin={(c, L, H) => {
+        const { sortie, resume, tete } = mesure(), Y = (d) => borne(-d / 24, 0, 1) * (H - 4) + 2;
+        for (const d of [-3, -6, -9, -12, -18]) { c.fillStyle = C.grille; c.fillRect(0, Y(d), L, 1); mot(c, `${d}`, L - 6, Y(d) - 7, C.texte, 'right'); }
+        if (sortie && tete !== null) {
+          const k = Math.floor(tete * 100), N = Math.ceil(L / 3);
+          for (let i = 0; i < N; i++) { const q = k - (N - i); if (q < 0) continue; const niv = resume[q] || 0, d = 20 * Math.log10(niv + 1e-6), r = sortie[q] || 0, x = i * 3; c.fillStyle = C.or; c.fillRect(x, Y(d), 2, H - Y(d)); if (r > 0.1) { c.fillStyle = C.rouge; c.fillRect(x, Y(d + r), 2, Math.max(1, Y(d) - Y(d + r))); } }
+          const v = sortie[k] || 0; c.fillStyle = C.fond; c.fillRect(8, H - 32, 150, 24); mot(c, v > 0.1 ? `Retient ${v.toFixed(1).replace('.', ',')} dB` : 'Ne retient rien', 16, H - 20, C.blanc);
+        } else mot(c, 'Appuie sur Écouter pour voir le limiteur travailler', L / 2, H / 2, C.texte, 'center');
+        c.fillStyle = C.rouge; c.fillRect(0, Y(l.plafond) - 1, L, 3); mot(c, `Plafond ${String(l.plafond).replace('.', ',').replace('-', '−')} dB`, 10, Y(l.plafond) + 14, C.blanc);
+      }} />
+      <div className="potards">
+        <Potard nom="Gain" aide="Plus tu montes, plus le son est dense et fort" v={l.gain} max={18} pas={0.5} unite="dB" defaut={0} change={(v) => regler({ gain: v })} />
+        <Potard nom="Plafond" aide="Le son ne dépasse jamais cette limite" v={l.plafond} min={-12} max={-0.5} pas={0.5} unite="dB" defaut={-1.5} change={(v) => regler({ plafond: v })} />
+        <Potard nom="Relâchement" aide="Le temps pour revenir" v={l.relache} min={10} max={500} pas={5} unite="ms" log defaut={80} change={(v) => regler({ relache: v })} />
+      </div>
+    </section>
+  );
 }
 
 const RACK = [

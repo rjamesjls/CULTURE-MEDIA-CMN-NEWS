@@ -6,7 +6,7 @@ export default function Potard({ nom, v, min = 0, max = 100, pas = 1, unite = '%
   const g = useRef(null);
   const versK = (x) => (log ? Math.log(x / min) / Math.log(max / min) : (x - min) / (max - min));
   const deK = (k) => { const c = Math.max(0, Math.min(1, k)), x = log ? min * (max / min) ** c : min + c * (max - min); return Math.max(min, Math.min(max, +(Math.round(x / pas) * pas).toFixed(2))); };
-  const k = versK(v), centre = min < 0 ? versK(0) : 0, angle = (x) => -135 + x * 270;
+  const k = versK(v), centre = min < 0 && max > 0 ? versK(0) : 0, angle = (x) => -135 + x * 270;
   const point = (a, r) => { const t = ((a - 90) * Math.PI) / 180; return `${(32 + r * Math.cos(t)).toFixed(2)} ${(32 + r * Math.sin(t)).toFixed(2)}`; };
   const arc = (a, b) => { const [x, y] = a < b ? [a, b] : [b, a]; return `M${point(angle(x), 27)}A27 27 0 ${(y - x) * 270 > 180 ? 1 : 0} 1 ${point(angle(y), 27)}`; };
   const texte = `${unite === 'dB' && v > 0 ? '+' : ''}${unite === 'Hz' && v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + ' kHz' : `${String(v).replace('.', ',')} ${unite}`}`;

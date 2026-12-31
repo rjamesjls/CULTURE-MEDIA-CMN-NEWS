@@ -123,8 +123,8 @@ export function chaleur(x, force) {
 }
 
 // Empêche toute saturation : le gain baisse un peu avant la crête, jamais après.
-export function limiter(canaux, plafond = db(-1.5)) {
-  const n = canaux[0].length, L = 240, lache = coef(80);
+export function limiter(canaux, plafond = db(-1.5), relache = 80, note) {
+  const n = canaux[0].length, L = 240, lache = coef(relache);
   const besoin = new Float32Array(n + L);
   besoin.fill(1);
   for (let i = 0; i < n; i++) { let m = 0; for (const c of canaux) m = Math.max(m, Math.abs(c[i])); if (m > plafond) besoin[i] = plafond / m; }
@@ -143,6 +143,7 @@ export function limiter(canaux, plafond = db(-1.5)) {
   for (let i = 0; i < n + L; i++) {
     const v = mini[i]; s += v - passe[i % L]; passe[i % L] = v;
     const j = i - L + 1;
+    if (note && j >= 0 && j < n && j % 48 === 0) note(j, -enDb(s / L));
     if (j >= 0 && j < n) for (const c of canaux) c[j] = Math.max(-plafond, Math.min(plafond, (c[j] * s) / L));
   }
   return canaux;
@@ -250,6 +251,16 @@ export function finir(canaux, cible) {
     limiter(canaux);
   }
   return canaux;
+}
+
+/* ---------- Limiteur final ---------- */
+export const LIMITEUR = { actif: true, gain: 0, plafond: -1.5, relache: 80 };
+export const limiteurValide = (l = {}) => ({ actif: l.actif !== false, gain: borne(l.gain, 0, 18, 0), plafond: borne(l.plafond, -12, -0.5, -1.5), relache: borne(l.relache, 10, 500, 80) });
+/** Monte le son puis retient les crêtes au plafond. Éteint, il reste une sécurité à −0,5 dB. */
+export function limiterSortie(canaux, reglage, mesures) {
+  const l = limiteurValide(reglage), t = mesures && (mesures.limiteur = new Float32Array(Math.ceil(canaux[0].length / 480) + 1));
+  if (l.actif && l.gain) canaux.forEach((c) => amplifier(c, db(l.gain)));
+  return limiter(canaux, db(l.actif ? l.plafond : -0.5), l.relache, t && ((i, v) => { const k = (i / 480) | 0; if (v > t[k]) t[k] = v; }));
 }
 
 /* ---------- Musique de fond ---------- */

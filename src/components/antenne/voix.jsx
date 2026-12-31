@@ -3,18 +3,18 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/afoluku-radio/audio';
 import { analyzeWaveform } from '@/lib/afoluku-radio/track-media';
 import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
-import { FE, NATUREL, STYLES, reglagesValides } from '@/lib/antenne/voix/traitement';
+import { FE, LIMITEUR, NATUREL, STYLES, limiteurValide, reglagesValides } from '@/lib/antenne/voix/traitement';
 import * as M from '@/lib/antenne/voix/montage';
 import * as P from '@/lib/antenne/voix/projets';
 import * as L from '@/lib/antenne/voix/enligne';
 import { Atelier, Ecouteur, Micro, convertir, decoder, enMono } from '@/lib/antenne/voix/studio';
 import OndeVoix from './onde-voix';
 import MicroIcone from './micro-icone';
-import RackVoix, { VuMetre } from './rack-voix';
+import RackVoix, { Limiteur, VuMetre } from './rack-voix';
 
 const maintenant = () => Date.now();
 const FOND = { id: '', nom: '', volume: 25, creux: 60, intro: 2, fin: 3, depart: 0 };
-const neuf = (nom) => ({ id: crypto.randomUUID(), nom, maj: maintenant(), morceaux: [], prises: [], reglages: NATUREL, style: 'Naturelle', fond: FOND, texte: '', cible: -16 });
+const neuf = (nom) => ({ id: crypto.randomUUID(), nom, maj: maintenant(), morceaux: [], prises: [], reglages: NATUREL, style: 'Naturelle', fond: FOND, texte: '', cible: -16, limiteur: LIMITEUR });
 const heure = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const jour = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const fichierNom = (n) => n.normalize('NFD').replace(/[^\w -]/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'voix-off';
@@ -32,12 +32,15 @@ function Case({ nom, aide, v, change }) {
   return <label className="voix-case"><input type="checkbox" checked={v} onChange={(e) => change(e.target.checked)} /><span><b>{nom}</b><small>{aide}</small></span></label>;
 }
 
+const cretesDe = (canaux) => { const r = new Float32Array(Math.ceil(canaux[0].length / 480)); for (const c of canaux) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]), k = (i / 480) | 0; if (v > r[k]) r[k] = v; } return r; };
+
 export default function Voix() {
   const [projets, setProjets] = useState(null);
   const [p, poserP] = useState(null); // projet ouvert
   // La piste choisie est toujours rangée dans la liste des pistes après un changement.
   const setP = (x) => poserP((q) => M.replier(typeof x === 'function' ? x(q) : x));
   const [solo, setSolo] = useState('');
+  const [essaiMicro, setEssaiMicro] = useState(false);
   const [main, setMain] = useState(false); // outil Déplacer
   const [lier, setLier] = useState(false);
   const [casque, setCasque] = useState(true);
@@ -66,13 +69,13 @@ export default function Voix() {
   const [grandTexte, setGrandTexte] = useState(false);
   const [enLigne, setEnLigne] = useState(''); // état affiché en haut
   const [attend, setAttend] = useState('');
-  const atelier = useRef(null), ecouteur = useRef(null), micro = useRef(null), niveauEl = useRef(null), cible = useRef(null), essai = useRef(0), fondVu = useRef(''), renduInfo = useRef(null), clavier = useRef(null), minuteur = useRef(null), projet = useRef(null), envoiEnCours = useRef(null);
+  const atelier = useRef(null), ecouteur = useRef(null), micro = useRef(null), cible = useRef(null), essai = useRef(0), fondVu = useRef(''), renduInfo = useRef(null), clavier = useRef(null), minuteur = useRef(null), projet = useRef(null), envoiEnCours = useRef(null);
 
   useEffect(() => {
     const a = (atelier.current = new Atelier((x) => setCalcul(x)));
     const e = (ecouteur.current = new Ecouteur((t) => { setJoue(false); if (t < (renduInfo.current?.total || 0) - 0.05) setCurseur(Math.max(0, t - (renduInfo.current?.intro || 0))); }));
     const m = (micro.current = new Micro({
-      surNiveau: (n) => { const el = niveauEl.current; if (!el) return; const v = n > 0.0005 ? Math.max(0, Math.min(100, 100 + (20 * Math.log10(n) * 100) / 54)) : 0; el.style.setProperty('--n', `${v}%`); el.dataset.etat = n > 0.97 ? 'fort' : n < 0.03 ? 'faible' : 'bon'; },
+      surNiveau: () => {},
       surFin: (msg) => { setAvis(msg); cible.current?.finir(); },
     }));
     L.lister().then(setProjets).catch((x) => { setProjets([]); setAvis(x.message); });
@@ -132,9 +135,9 @@ export default function Voix() {
     return () => clearTimeout(t);
   }, [cleContenu]);
 
-  const demande = (sans) => ({ pistes: p.pistes.filter((x) => x.id !== sans).map(({ id, morceaux, reglages, volume, muette }) => ({ id, morceaux, reglages, volume, audible: solo && solo !== sans ? id === solo : !muette })), effets, cible: p.cible, musique: p.fond.id ? p.fond : null });
+  const demande = (sans) => ({ pistes: p.pistes.filter((x) => x.id !== sans).map(({ id, morceaux, reglages, volume, muette }) => ({ id, morceaux, reglages, volume, audible: solo && solo !== sans ? id === solo : !muette })), effets, cible: p.cible, limiteur: p.limiteur, musique: p.fond.id ? p.fond : null });
   // Recalcule le son dès que le montage ou un réglage change.
-  const cleRendu = p && JSON.stringify([p.id, p.pistes.map((x) => [x.id, x.morceaux, x.reglages, x.volume, x.muette]), p.cible, solo, effets, p.fond, biblio === null]);
+  const cleRendu = p && JSON.stringify([p.id, p.pistes.map((x) => [x.id, x.morceaux, x.reglages, x.volume, x.muette]), p.cible, p.limiteur, solo, effets, p.fond, biblio === null]);
   useEffect(() => {
     if (!p) return;
     if (!M.longueur(p)) { ecouteur.current.charger(null); renduInfo.current = null; const t = setTimeout(() => setRendu(null)); return () => clearTimeout(t); }
@@ -150,7 +153,7 @@ export default function Voix() {
         }
         const r = await atelier.current.dire('rendre', demande());
         if (!r) return;
-        const info = { infos: r.infos, total: r.canaux[0].length / FE, intro: r.intro, niveau: r.niveau };
+        const info = { infos: r.infos, total: r.canaux[0].length / FE, intro: r.intro, niveau: r.niveau, sortie: r.sortie.limiteur, melange: cretesDe(r.canaux) };
         renduInfo.current = info;
         ecouteur.current.charger(r.canaux);
         setRendu(info);
@@ -211,14 +214,14 @@ export default function Voix() {
       await atelier.current.dire('vider');
       for (const x of q.prises) { const pcm = await P.lireSon(x.id); if (!pcm) throw new Error(`Le son de « ${x.nom} » n’est plus sur cet appareil.`); await atelier.current.dire('prise', { id: x.id, pcm }, [pcm.buffer]); }
     } catch (e) { setAvis(e.message); }
-    const o = M.avecPistes({ ...neuf(q.nom), ...q, reglages: reglagesValides(q.reglages), fond: { ...FOND, ...q.fond } });
+    const o = M.avecPistes({ ...neuf(q.nom), ...q, reglages: reglagesValides(q.reglages), fond: { ...FOND, ...q.fond }, limiteur: limiteurValide(q.limiteur) });
     setSolo(''); setMain(false);
     if (o.active !== o.pistes[0].id) setMode('dessus');
     poserP(o);
     api('/api/antenne/regie').then((d) => setBiblio(d.bibliotheque)).catch(() => setBiblio([]));
   };
   const fermer = async () => {
-    stop();
+    stop(); if (essaiMicro) { micro.current.fermer(); setEssaiMicro(false); }
     await P.garder({ ...p, maj: maintenant() }).catch(() => {});
     setAttend('fermer');
     await synchroniser();
@@ -276,7 +279,14 @@ export default function Voix() {
     change({ morceaux: M.remplacer(p.morceaux, ech(de), ech(de) + n, [{ prise: ids[k], de: 0, a: n }]) });
     setPassages({ ...passages, choisi: k }); setSelection([de, de + n / FE]);
   };
+  // Voir son niveau avant d'enregistrer, sans rien garder.
+  const testerMicro = async () => {
+    if (essaiMicro) { micro.current.fermer(); setEssaiMicro(false); return; }
+    setAvis(''); setEssaiMicro(true);
+    try { await micro.current.ouvrir(appareil); navigator.mediaDevices.enumerateDevices().then((d) => setMicros(d.filter((x) => x.kind === 'audioinput'))).catch(() => {}); } catch (e) { setEssaiMicro(false); setAvis(e.message); }
+  };
   const enregistrer = async () => {
+    setEssaiMicro(false);
     const tour = (essai.current += 1), vif = () => essai.current === tour;
     if (boucle && !selection) return setAvis('Pour enregistrer en boucle, choisis d’abord une partie : glisse sur la timeline.');
     stop(); setAvis('');
@@ -478,7 +488,8 @@ export default function Voix() {
           </div>
           {vide && !enCours && <p className="voix-vide">{boucle ? 'Glisse ici pour choisir la longueur de la boucle, puis enregistre.' : 'Appuie sur « Enregistrer » et parle. Ta voix se dessinera ici.'}</p>}
           {enCours && !rec && <div className="voix-prise" role="status"><b data-grand={prise.etape === 'compte' ? 'oui' : 'non'}>{prise.etape === 'compte' ? prise.n : { ouverture: 'Le micro s’ouvre…', avant: 'Écoute, puis reprends…', fin: 'Je garde ta prise…' }[prise.etape]}</b></div>}
-          {enCours && <div className="voix-entree"><span role="status">{rec ? `Ça enregistre, ${heure(sec)}${boucle ? `, tour ${btour}` : ''}` : 'Prépare-toi'}</span><div className="voix-niveau" ref={niveauEl} data-etat="faible"><i /></div></div>}
+          {enCours && <div className="voix-entree"><span role="status">{rec ? `Ça enregistre, ${heure(sec)}${boucle ? `, tour ${btour}` : ''}` : 'Prépare-toi'}</span></div>}
+          {(enCours || essaiMicro) && <VuMetre micro vu={() => micro.current?.vu() || null} />}
           {!enCours && (
             <div className="voix-ajout">
               <button onClick={() => nouvellePiste('voix')} disabled={p.pistes.length >= M.PISTES_MAX}>+ Piste voix</button>
@@ -530,7 +541,8 @@ export default function Voix() {
                 </>
               )}
               <h2>Micro</h2>
-              <select aria-label="Micro" value={appareil} onChange={(e) => setAppareil(e.target.value)}>
+              <button className="voix-large" aria-pressed={essaiMicro} onClick={testerMicro}>{essaiMicro ? 'Arrêter le test' : 'Tester le micro'}</button>
+              <select aria-label="Micro" value={appareil} onChange={(e) => { setAppareil(e.target.value); if (essaiMicro) { micro.current.fermer(); setEssaiMicro(false); } }}>
                 <option value="">Micro par défaut</option>
                 {micros.filter((m) => m.deviceId && m.deviceId !== 'default').map((m) => <option key={m.deviceId} value={m.deviceId}>{m.label || 'Micro'}</option>)}
               </select>
@@ -560,8 +572,9 @@ export default function Voix() {
               {p.pistes.length > 1 && <p className="voix-cible">Effets de la piste <b>{piste.nom}</b></p>}
               <h2>Style</h2>
               <div className="voix-choix" role="group">{Object.keys(STYLES).map((n) => <button key={n} aria-pressed={p.style === n} onClick={() => { setEffets(true); change({ style: n, reglages: { ...NATUREL, bruit: R.bruit, ronflement: R.ronflement, eteint: [], ...STYLES[n] } }); }}>{n}</button>)}</div>
-              <RackVoix r={R} regler={reglerTous} mesure={mesure} spectre={() => ecouteur.current?.spectre() || null} suite={[['fond', 'Musique', !!p.fond.id], ['sortie', 'Sortie', true]]} ouvert={onglet} setOuvert={setOnglet} />
-              {onglet === 'sortie' && <div className="module"><header><div><h3>Sortie</h3><p>Le volume final. Un limiteur empêche toute saturation.</p></div></header>
+              <RackVoix r={R} regler={reglerTous} mesure={mesure} spectre={() => ecouteur.current?.spectre() || null} suite={[['fond', 'Musique', !!p.fond.id], ['limiteur', 'Limiteur', p.limiteur.actif], ['sortie', 'Sortie', true]]} ouvert={onglet} setOuvert={setOnglet} />
+              {onglet === 'limiteur' && <Limiteur l={p.limiteur} regler={(x) => { setEffets(true); change({ limiteur: { ...p.limiteur, ...x } }); }} mesure={() => { const i = renduInfo.current; return { sortie: i?.sortie, resume: i?.melange, tete: ecouteur.current?.position() ?? null }; }} />}
+              {onglet === 'sortie' && <div className="module"><header><div><h3>Sortie</h3><p>Le volume final de ta voix off, avant le limiteur.</p></div></header>
                 <div className="voix-choix" role="group">{[[-14, 'Fort, réseaux sociaux'], [-16, 'Normal, radio en ligne'], [-19, 'Doux']].map(([v, n]) => <button key={v} aria-pressed={p.cible === v} onClick={() => change({ cible: v })}>{n}</button>)}</div>
               </div>}
               {onglet === 'fond' && <div className="module"><header><div><h3>Musique de fond</h3><p>Elle descend quand tu parles et remonte toute seule.</p></div></header>
