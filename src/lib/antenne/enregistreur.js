@@ -31,6 +31,7 @@ export class Enregistreur {
     this.lecteur.montrer(document.createElement('div'));
     this.lecteur.demarrer();
     this.camera = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
+    this.cameraInvite = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
     this.dessiner();
     const son = this.lecteur.bus.stream.getAudioTracks()[0];
     const image = this.toile.captureStream(25).getVideoTracks()[0];
@@ -60,6 +61,8 @@ export class Enregistreur {
     this.pistes.forEach((p) => p.stop());
     this.voix?.disconnect();
     this.camera.srcObject = null;
+    this.cameraInvite.srcObject = null;
+    this.sonInvite?.disconnect();
     this.lecteur.detruire();
     return { sec, video, audio };
   }
@@ -89,13 +92,14 @@ export class Enregistreur {
       this.camera.srcObject = d.camera || null;
       if (d.camera) this.camera.play().catch(() => {});
     }
+    this.suivreInvite(d.invite, p.invite);
     const ici = situer(p, this.maintenant());
     const vue = imagePublique(p, ici?.titres[0]);
     c.globalAlpha = 1;
     c.fillStyle = '#030304';
     c.fillRect(0, 0, L, H);
     if (vue === 'Écran') this.carton(p.ecran, p.logo);
-    else if (vue === 'Caméra') this.poser(this.camera, true);
+    else if (vue === 'Caméra') this.plateau(p);
     else if (vue === 'Clip') {
       for (const x of this.lecteur.pistes) {
         c.globalAlpha = Number(x.el.style.opacity) || 0;
@@ -103,16 +107,93 @@ export class Enregistreur {
       }
       c.globalAlpha = 1;
     } else this.onde();
-    if (vue === 'Caméra' && p.bande?.haut) this.bande(p.bande);
+    if (vue === 'Caméra' && p.bande?.haut) { c.save(); if (p.defile) c.translate(0, -77); this.bande(p.bande); c.restore(); }
+    if (vue !== 'Onde' && p.defile) this.ligne(p.defile);
     if (vue !== 'Onde' && p.direct && p.mention !== 'Aucune') this.mention(p.mention);
     if (vue !== 'Onde' && vue !== 'Écran' && p.logo) this.logo();
   }
 
-  poser(el, remplir) {
+  poser(el, remplir, x = 0, y = 0, large = L, haut = H) {
     const l = el.videoWidth, h = el.videoHeight;
     if (!l || el.readyState < 2) return;
-    const k = remplir ? Math.max(L / l, H / h) : Math.min(L / l, H / h);
-    this.c.drawImage(el, (L - l * k) / 2, (H - h * k) / 2, l * k, h * k);
+    const k = remplir ? Math.max(large / l, haut / h) : Math.min(large / l, haut / h);
+    this.c.drawImage(el, x + (large - l * k) / 2, y + (haut - h * k) / 2, l * k, h * k);
+  }
+
+  suivreInvite(invite, regle) {
+    const { ctx, bus } = this.lecteur;
+    if ((invite?.son || null) !== this.pisteInvite) {
+      this.sonInvite?.disconnect();
+      this.sonInvite = null;
+      this.pisteInvite = invite?.son || null;
+      if (this.pisteInvite) {
+        this.gainInvite ||= ctx.createGain();
+        this.gainInvite.connect(bus);
+        this.sonInvite = ctx.createMediaStreamSource(new MediaStream([this.pisteInvite]));
+        this.sonInvite.connect(this.gainInvite);
+      }
+    }
+    this.gainInvite?.gain.setTargetAtTime(regle?.micro ? regle.volume / 100 : 0, ctx.currentTime, 0.02);
+    if ((invite?.image || null) !== this.imageInvite) {
+      this.imageInvite = invite?.image || null;
+      this.cameraInvite.srcObject = this.imageInvite && new MediaStream([this.imageInvite]);
+      if (this.imageInvite) this.cameraInvite.play().catch(() => {});
+    }
+  }
+
+  fond(couleur) { return { Noir: '#030304', Bleu: '#0D069B' }[couleur] || this.jaune(0, 0, L, H); }
+
+  plateau(p) {
+    const { c } = this, m = p.montage;
+    if (!m) return this.poser(this.camera, true);
+    const cadre = m.cadre !== 'Aucun', deux = m.type === 'Duo' || m.type === 'Texte';
+    if (cadre) { c.fillStyle = this.fond(m.couleur); c.fillRect(0, 0, L, H); }
+    const bas = p.defile ? 77 : 0, marge = cadre ? 38 : 0, y = cadre ? 95 : 0, h = cadre ? H - 95 - 38 - bas * 0.95 : H, entre = cadre ? 31 : 5;
+    const l = deux ? (L - marge * 2 - entre) / 2 : L - marge * 2;
+    const cases = { Seul: ['moi'], Texte: ['moi', 'texte'], Duo: ['moi', 'invite'], Invité: ['invite'] }[m.type];
+    cases.forEach((quoi, i) => {
+      const x = marge + i * (l + entre);
+      c.save();
+      c.beginPath(); c.roundRect(x, y, l, h, cadre ? 30 : 0); c.clip();
+      c.fillStyle = '#1B1C25'; c.fillRect(x, y, l, h);
+      if (quoi === 'texte') this.caseTexte(m, x, y, l, h);
+      else this.poser(quoi === 'moi' ? this.camera : this.cameraInvite, true, x, y, l, h);
+      const nom = quoi === 'invite' ? p.invite?.nom : m.type === 'Duo' ? m.nom : '';
+      if (nom) {
+        c.font = `800 35px ${POLICE}`;
+        const w = Math.min(l - 70, c.measureText(nom).width), yn = y + h - 78 - (cadre ? 0 : bas);
+        c.fillStyle = this.jaune(x + 22, yn, w + 46, 56);
+        c.beginPath(); c.roundRect(x + 22, yn, w + 46, 56, 8); c.fill();
+        this.ecrire(nom, x + 45, yn + 30, 35, '800', l - 70, '#030304');
+      }
+      c.restore();
+      if (cadre) {
+        c.strokeStyle = m.cadre === 'Jaune' && m.couleur === 'Jaune' ? '#030304' : { Jaune: '#FCC817', Blanc: '#FFFFFF', Rouge: '#E30613' }[m.cadre];
+        c.lineWidth = 9; c.beginPath(); c.roundRect(x, y, l, h, 30); c.stroke();
+      }
+    });
+  }
+
+  caseTexte(m, x, y, l, h) {
+    const { c } = this, encre = { Noir: '#FCC817', Bleu: '#FFFFFF' }[m.couleur] || '#030304';
+    c.fillStyle = this.fond(m.couleur); c.fillRect(x, y, l, h);
+    const petit = m.texte.length > 220, tt = petit ? 46 : 64, tp = petit ? 25 : m.texte.length > 90 ? 33 : 41, large = l - 100;
+    c.font = `italic 900 ${tt}px ${POLICE}`;
+    const titre = m.titre ? this.lignes(m.titre, large, 4) : [];
+    c.font = `500 ${tp}px Poppins, sans-serif`;
+    const lignes = m.texte ? m.texte.split('\n').flatMap((t) => (c.font = `500 ${tp}px Poppins, sans-serif`, this.lignes(t, large, 30))) : [];
+    let k = y + Math.max(100, (h - titre.length * tt * 1.04 - lignes.length * tp * 1.34 - 20) / 2) + tt / 2;
+    titre.forEach((t) => { this.ecrire(t, x + 50, k, tt, 'italic 900', large, encre); k += tt * 1.04; });
+    k += 20 - tt / 2 + tp / 2;
+    lignes.forEach((t) => { this.ecrire(t, x + 50, k, tp, '500', large, encre, 'Poppins, sans-serif'); k += tp * 1.34; });
+  }
+
+  ligne(texte) {
+    const { c } = this;
+    c.fillStyle = '#E30613'; c.fillRect(0, H - 77, L, 77);
+    c.font = '600 38px Poppins, sans-serif'; c.fillStyle = '#FFFFFF'; c.textBaseline = 'middle';
+    const trajet = c.measureText(texte).width + L;
+    c.fillText(texte, L - ((Date.now() / 1000) * 110) % trajet, H - 37);
   }
 
   jaune(x, y, l, h) {

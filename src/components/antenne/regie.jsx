@@ -1,5 +1,6 @@
 'use client';
 import RegieLogique from './regie-logique';
+import { VoixInvite } from './camera';
 import VueRegie from './vue-regie';
 import VueRegieTelephone from './vue-regie-telephone';
 
@@ -26,6 +27,7 @@ export default class Regie extends RegieLogique {
     return (
       <>
         {s.tel ? <VueRegieTelephone v={v} /> : <VueRegie v={v} />}
+        {v.invites.map((x) => <VoixInvite key={x.id} piste={x.son} muet={!x.entendu} volume={x.volume} />)}
         {(s.avis || (s.envoi && !s.ajout && !s.trOuv)) && (
           <div className="antenne-avis" role="status">
             <span style={{ flex: 1 }}>{s.avis || s.envoi}</span>

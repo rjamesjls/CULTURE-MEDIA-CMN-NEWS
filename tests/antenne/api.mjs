@@ -91,9 +91,25 @@ assert.equal(await nombre(), 0, 'sans signe de vie, l’auditeur est parti');
   const regie = droits((await demander({ action: 'parler', appareil: 'appareil-un' })).data), publique = droits((await demander({ action: 'ecouter' })).data);
   assert.equal(regie.canPublish, true); assert.equal(publique.canPublish, false); assert.equal(publique.canSubscribe, true); assert.equal(regie.room, publique.room);
   assert.equal((await (await etat.GET()).json()).programme.direct, true);
+  // Invité : un lien secret, seulement pendant que l'animateur a ouvert les coulisses.
+  assert.equal(regie.canSubscribe, true, 'la régie reçoit l’invité');
+  const code = 'c'.repeat(32), id = `invite-${crypto.randomUUID()}`;
+  assert.equal((await demander({ action: 'inviter', code: '', nom: 'Kévin' })).status, 404, 'sans lien créé, personne n’entre');
+  const montage = { type: 'Duo', titre: '', texte: '', couleur: 'Noir', nom: 'RJ', cadre: 'Jaune' };
+  const garder = async (coulisses, plus = {}) => { const x = (await charger('appareil-un')).data; return poster({ action: 'enregistrer', appareil: 'appareil-un', revision: x.revision, programme: { ...x.programme, ...plus }, reglages: { ...x.reglages, invitation: code, coulisses } }); };
+  assert.equal((await garder(false)).status, 200);
+  assert.equal((await demander({ action: 'inviter', code, nom: 'Kévin' })).status, 425);
+  await garder(true, { montage, defile: ' Bonsoir ', invite: { id, nom: 'Kévin', micro: true, volume: 80 } });
+  assert.equal((await demander({ action: 'inviter', code: 'autre', nom: 'Kévin' })).status, 404);
+  assert.equal((await demander({ action: 'inviter', code, nom: ' ' })).status, 400);
+  const venu = await demander({ action: 'inviter', code, nom: 'Kévin' });
+  assert.equal(venu.status, 200); assert.equal(droits(venu.data).room, regie.room); assert.equal(droits(venu.data).canPublishData, false);
+  const vu = await (await etat.GET()).json();
+  assert.deepEqual([vu.programme.montage, vu.programme.defile, vu.programme.invite.id], [montage, 'Bonsoir', id]);
+  assert.ok(!JSON.stringify(vu).includes(code), 'le lien d’invitation ne sort jamais vers le public');
   now += 26000;
   const seul = (await (await etat.GET()).json()).programme;
-  assert.deepEqual([seul.direct, seul.camera, seul.bande], [false, false, null], 'sans régie, le direct s’arrête');
+  assert.deepEqual([seul.direct, seul.camera, seul.bande, seul.montage, seul.invite], [false, false, null, null, null], 'sans régie, le direct s’arrête');
   assert.equal((await demander({ action: 'ecouter' })).status, 409);
 }
 Date.now = heure;

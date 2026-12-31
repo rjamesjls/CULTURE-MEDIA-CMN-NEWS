@@ -42,6 +42,7 @@ export class Lecteur {
     this.niveau = 1;
     this.actif = false;
     this.pistes = [];
+    this.voix = { hote: {}, invite: {} };
     this.ecran = null;
   }
 
@@ -54,9 +55,11 @@ export class Lecteur {
       p.el.src = SILENCE;
       p.el.play()?.then(() => { if (!p.cle) p.el.pause(); }).catch(() => {});
     });
-    // Cet élément attend la voix du direct : lancé pendant le clic, il pourra jouer plus tard sans nouveau geste.
-    if (!this.voixEl) this.voixEl = Object.assign(document.createElement('audio'), { playsInline: true });
-    if (!this.flux) { this.voixEl.src = SILENCE; this.voixEl.play()?.catch(() => {}); } else this.brancherVoix(this.flux);
+    // Ces éléments attendent les voix du direct : lancés pendant le clic, ils pourront jouer plus tard sans nouveau geste.
+    for (const v of Object.values(this.voix)) {
+      v.el ||= Object.assign(document.createElement('audio'), { playsInline: true });
+      if (!v.flux) { v.el.src = SILENCE; v.el.play()?.catch(() => {}); } else this.poserVoix(v);
+    }
     this.ctx?.resume();
     this.minuterie = setInterval(() => this.tour(), 100);
     this.tour();
@@ -67,33 +70,39 @@ export class Lecteur {
     clearInterval(this.minuterie);
     this.pistes.forEach((p) => this.liberer(p));
     this.bip(false);
-    this.voixEl?.pause();
+    Object.values(this.voix).forEach((v) => v.el?.pause());
     this.surEtat({ joue: false });
   }
 
-  // Voix de l'animateur. Ailleurs que sur iPhone elle passe par l'analyse, pour animer les ondes.
-  brancherVoix(flux) {
-    this.flux = flux;
-    this.voixSource?.disconnect();
-    this.voixSource = null;
-    if (!this.voixEl) return;
-    this.voixEl.removeAttribute('src');
-    this.voixEl.srcObject = flux;
-    if (!flux || !this.actif) return;
+  // Voix du direct : `hote` pour l'animateur, `invite` pour l'invité. Ailleurs que sur iPhone elles
+  // passent par l'analyse, pour animer les ondes.
+  brancherVoix(flux, qui = 'hote') {
+    const v = this.voix[qui];
+    if (v.flux === flux) return;
+    v.flux = flux;
+    if (v.el) this.poserVoix(v);
+  }
+  poserVoix(v) {
+    v.source?.disconnect();
+    v.source = null;
+    v.el.removeAttribute('src');
+    v.el.srcObject = v.flux;
+    if (!v.flux || !this.actif) return;
     if (this.ctx) {
-      this.voixEl.muted = true; // Chrome n'ouvre le flux que s'il est aussi posé sur un élément.
-      this.voixGain ||= this.ctx.createGain();
-      this.voixGain.connect(this.analyse);
-      this.voixSource = this.ctx.createMediaStreamSource(flux);
-      this.voixSource.connect(this.voixGain);
+      v.el.muted = true; // Chrome n'ouvre le flux que s'il est aussi posé sur un élément.
+      v.gain ||= this.ctx.createGain();
+      v.gain.connect(this.analyse);
+      v.source = this.ctx.createMediaStreamSource(v.flux);
+      v.source.connect(v.gain);
     }
-    this.voixEl.play()?.catch(() => { this.bloque = true; });
+    v.el.play()?.catch(() => { this.bloque = true; });
   }
 
   detruire() {
     this.arreter();
     this.viderPistes();
     this.brancherVoix(null);
+    this.brancherVoix(null, 'invite');
     this.ctx?.close();
     this.ctx = null;
   }
@@ -165,9 +174,12 @@ export class Lecteur {
 
     // `parle` vient du relais chez l'auditeur (immédiat), du programme dans la régie.
     // `silence` : dans la régie sans casque, les haut-parleurs se taisent quand le micro est ouvert.
-    const cible = this.baisse * ((this.parle ?? prog.parle) ? (this.silence ? 0 : 0.15) : 1);
+    const cible = this.baisse * ((this.parle ?? prog.parle) || prog.invite?.micro ? (this.silence ? 0 : 0.15) : 1);
     this.efface = appareilApple() && cible < 0.5; // iPhone : volume non réglable, la musique se tait
-    if (this.voixGain) this.voixGain.gain.value = this.volume;
+    const { hote, invite } = this.voix;
+    if (hote.gain) hote.gain.gain.value = this.volume;
+    if (invite.gain) invite.gain.gain.value = this.volume * ((prog.invite?.volume ?? 100) / 100);
+    if (invite.el && !this.ctx) invite.el.muted = !prog.invite?.volume;
     this.niveau += (cible - this.niveau) * 0.35;
     if (Math.abs(cible - this.niveau) < 0.01) this.niveau = cible;
 

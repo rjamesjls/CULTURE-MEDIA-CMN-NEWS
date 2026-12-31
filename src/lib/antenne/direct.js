@@ -31,8 +31,9 @@ export async function ouvrirCamera(avant) {
 
 /** Côté régie : envoie le micro et la caméra. */
 export class Emission {
-  constructor({ surEtat = () => {}, surCoupure = () => {} }) {
-    Object.assign(this, { surEtat, surCoupure });
+  constructor({ surEtat = () => {}, surCoupure = () => {}, surInvites = () => {} }) {
+    Object.assign(this, { surEtat, surCoupure, surInvites });
+    this.reserve = true; // hors direct, seuls les invités reçoivent l'animateur
     this.volume = 1;
     this.parle = false;
     this.piste = null; // image voulue à l'antenne
@@ -77,6 +78,16 @@ export class Emission {
       if (!valable()) return;
       this.Track = Track;
       salle = new Room({ dynacast: true });
+      const invites = () => {
+        if (!valable()) return;
+        this.surInvites([...salle.remoteParticipants.values()].filter((x) => x.identity.startsWith('invite-')).map((x) => {
+          const pistes = [...x.trackPublications.values()].filter((t) => t.track);
+          const de = (genre) => pistes.find((t) => t.kind === genre);
+          return { id: x.identity, nom: x.name || 'Invité', son: de('audio')?.track.mediaStreamTrack || null, image: (!de('video')?.isMuted && de('video')?.track.mediaStreamTrack) || null, muet: !de('audio') || de('audio').isMuted };
+        }));
+      };
+      [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted].forEach((e) => salle.on(e, invites));
+      [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected].forEach((e) => salle.on(e, () => this.appliquerReserve()));
       salle.on(RoomEvent.Reconnecting, () => valable() && this.surEtat('connexion'));
       salle.on(RoomEvent.Reconnected, () => valable() && this.surEtat('pret'));
       salle.on(RoomEvent.Disconnected, (raison) => {
@@ -87,7 +98,7 @@ export class Emission {
         this.surCoupure(raison === DisconnectReason.DUPLICATE_IDENTITY);
       });
       try {
-        await salle.connect(acces.url, acces.token, { autoSubscribe: false });
+        await salle.connect(acces.url, acces.token);
       } catch (e) { throw new Error(await raisonRelais(e)); }
       // Le micro entre fermé : rien ne s'entend avant que l'animateur appuie sur Parler.
       const son = this.sortie.stream.getAudioTracks()[0];
@@ -97,7 +108,9 @@ export class Emission {
       if (!valable()) { void salle.disconnect(); return; }
       this.voix = voix;
       this.salle = salle;
+      this.appliquerReserve();
       this.surEtat('pret');
+      invites();
       this.appliquerVoix();
       this.appliquerImage();
     } catch (e) {
@@ -106,6 +119,17 @@ export class Emission {
     } finally {
       if (valable()) this.enCours = false;
     }
+  }
+
+  // Hors direct, la conversation reste entre la régie et ses invités.
+  reserver(oui) {
+    this.reserve = oui;
+    this.appliquerReserve();
+  }
+  appliquerReserve() {
+    if (!this.salle) return;
+    const invites = [...this.salle.remoteParticipants.values()].filter((x) => x.identity.startsWith('invite-'));
+    this.salle.localParticipant.setTrackSubscriptionPermissions(!this.reserve, invites.map((x) => ({ participantIdentity: x.identity, allowAll: true })));
   }
 
   // Les demandes s'enchaînent une par une, la dernière gagne.
@@ -190,13 +214,15 @@ export class Emission {
     this.micro = this.source = this.gain = this.sortie = this.mesure = null;
     void this.ctx?.close();
     this.ctx = null;
+    this.surInvites([]);
     this.surEtat('');
   }
 }
 
 /** Côté public : reçoit la voix et la caméra tant que l'animateur a l'antenne. */
 export class Reception {
-  constructor({ surVoix, surParle, surImage, surNouveau = () => {} }) {
+  constructor({ surVoix, surParle, surImage, surNouveau = () => {}, acces = () => api('/api/antenne/direct', 'POST', { action: 'ecouter' }) }) {
+    this.acces = acces;
     Object.assign(this, { surVoix, surParle, surImage, surNouveau });
     this.prochain = 0;
     this.echecs = 0;
@@ -215,24 +241,26 @@ export class Reception {
     const valable = () => this.essai === essai;
     let salle;
     try {
-      const acces = await api('/api/antenne/direct', 'POST', { action: 'ecouter' });
+      const acces = await this.acces();
       const { Room, RoomEvent, Track } = await import('livekit-client');
       if (!valable()) return;
       salle = new Room({ adaptiveStream: true });
-      const micro = (pub) => pub?.source === Track.Source.Microphone;
-      salle.on(RoomEvent.TrackSubscribed, (piste, pub) => {
+      // « hote » pour l'animateur, sinon l'identité de l'invité.
+      const qui = (x) => (x?.identity?.startsWith('invite-') ? x.identity : 'hote');
+      const micro = (pub, x) => pub?.source === Track.Source.Microphone && qui(x) === 'hote';
+      salle.on(RoomEvent.TrackSubscribed, (piste, pub, x) => {
         if (!valable()) return;
         if (piste.kind === Track.Kind.Audio) {
-          this.surVoix(new MediaStream([piste.mediaStreamTrack]));
-          this.surParle(!pub.isMuted);
-        } else this.surImage(piste);
+          this.surVoix(new MediaStream([piste.mediaStreamTrack]), qui(x));
+          if (qui(x) === 'hote') this.surParle(!pub.isMuted);
+        } else this.surImage(piste, qui(x));
       });
-      salle.on(RoomEvent.TrackUnsubscribed, (piste) => {
+      salle.on(RoomEvent.TrackUnsubscribed, (piste, pub, x) => {
         if (!valable()) return;
-        if (piste.kind === Track.Kind.Audio) { this.surParle(false); this.surVoix(null); } else this.surImage(null);
+        if (piste.kind === Track.Kind.Audio) { if (qui(x) === 'hote') this.surParle(false); this.surVoix(null, qui(x)); } else this.surImage(null, qui(x));
       });
-      salle.on(RoomEvent.TrackMuted, (pub) => { if (valable() && micro(pub)) this.surParle(false); });
-      salle.on(RoomEvent.TrackUnmuted, (pub) => { if (valable() && micro(pub)) this.surParle(true); });
+      salle.on(RoomEvent.TrackMuted, (pub, x) => { if (valable() && micro(pub, x)) this.surParle(false); });
+      salle.on(RoomEvent.TrackUnmuted, (pub, x) => { if (valable() && micro(pub, x)) this.surParle(true); });
       salle.on(RoomEvent.DataReceived, () => { if (valable()) this.surNouveau(); });
       salle.on(RoomEvent.Disconnected, () => { if (valable()) this.rater(); });
       await salle.connect(acces.url, acces.token);
@@ -260,7 +288,57 @@ export class Reception {
     this.enCours = false;
     void salle?.disconnect();
     this.surParle(false);
-    this.surVoix(null);
-    this.surImage(null);
+    this.surVoix(null, 'tous');
+    this.surImage(null, 'tous');
   }
+}
+
+/** Côté invité : envoie sa caméra et son micro, d'abord à la régie seule, puis au public quand elle l'ouvre. */
+export class Participation {
+  constructor({ surEtat, surVoix, surImage }) {
+    Object.assign(this, { surEtat, surVoix, surImage });
+    this.antenne = false;
+    this.micro = true;
+  }
+
+  async entrer({ url, token, identite }, flux) {
+    const { Room, RoomEvent, Track } = await import('livekit-client');
+    this.identite = identite;
+    const salle = (this.salle = new Room({ adaptiveStream: true, dynacast: true }));
+    const hote = (x) => x?.identity === 'studio-antenne';
+    salle.on(RoomEvent.TrackSubscribed, (p, pub, x) => { if (hote(x)) { if (p.kind === 'audio') this.surVoix(new MediaStream([p.mediaStreamTrack])); else this.surImage(p); } });
+    salle.on(RoomEvent.TrackUnsubscribed, (p, pub, x) => { if (hote(x)) { if (p.kind === 'audio') this.surVoix(null); else this.surImage(null); } });
+    salle.on(RoomEvent.ParticipantConnected, () => this.appliquer());
+    salle.on(RoomEvent.Reconnecting, () => this.surEtat('connexion'));
+    salle.on(RoomEvent.Reconnected, () => { this.appliquer(); this.surEtat('dedans'); });
+    salle.on(RoomEvent.Disconnected, () => { if (this.salle === salle) { this.salle = null; this.surEtat('parti'); } });
+    salle.on(RoomEvent.DataReceived, () => this.surNouveau?.());
+    await salle.connect(url, token);
+    // D'abord fermer l'accès, ensuite publier : le public ne reçoit rien avant la mise à l'antenne.
+    this.appliquer();
+    await salle.localParticipant.publishTrack(flux.getVideoTracks()[0], { source: Track.Source.Camera, simulcast: true });
+    this.voix = await salle.localParticipant.publishTrack(flux.getAudioTracks()[0], { source: Track.Source.Microphone, stopMicTrackOnMute: false });
+    this.reglerMicro();
+    this.surEtat('dedans');
+  }
+
+  appliquer() {
+    this.salle?.localParticipant.setTrackSubscriptionPermissions(this.antenne, [{ participantIdentity: 'studio-antenne', allowAll: true }]);
+  }
+
+  // Ce que la régie a décidé pour cet invité.
+  suivre(invite) {
+    const antenne = invite?.id === this.identite && !!this.identite;
+    if (antenne !== this.antenne) { this.antenne = antenne; this.appliquer(); }
+    const permis = !antenne || invite.micro;
+    if (permis !== this.permis) { this.permis = permis; this.reglerMicro(); }
+    return antenne;
+  }
+  couper(oui) { this.micro = !oui; this.reglerMicro(); }
+  reglerMicro() {
+    if (!this.voix) return;
+    void (this.micro && this.permis !== false ? this.voix.unmute() : this.voix.mute());
+  }
+
+  sortir() { const s = this.salle; this.salle = null; void s?.disconnect(); }
 }

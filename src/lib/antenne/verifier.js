@@ -54,8 +54,17 @@ export function verifierProgramme(d, connus) {
   const ecran = d.ecran && texte(d.ecran.titre, 60).trim()
     ? { titre: texte(d.ecran.titre, 60), texte: texte(d.ecran.texte, 120), couleur: ['Jaune', 'Noir', 'Bleu'].includes(d.ecran.couleur) ? d.ecran.couleur : 'Jaune' }
     : null;
+  const couleur = (c) => (['Jaune', 'Noir', 'Bleu'].includes(c) ? c : 'Jaune');
+  const m = d.montage;
+  const montage = m && ['Seul', 'Texte', 'Duo', 'Invité'].includes(m.type)
+    ? { type: m.type, titre: texte(m.titre, 60), texte: texte(m.texte, 400), couleur: couleur(m.couleur), nom: texte(m.nom, 40), cadre: ['Jaune', 'Blanc', 'Rouge'].includes(m.cadre) ? m.cadre : 'Aucun' }
+    : null;
+  const invite = d.direct && d.invite && /^invite-[\w-]{36}$/.test(d.invite.id)
+    ? { id: d.invite.id, nom: texte(d.invite.nom, 40), micro: d.invite.micro !== false, volume: nombre(d.invite.volume, 0, 100) ? d.invite.volume : 100 }
+    : null;
   return {
-    titres, trDef, jingles, bande, ecran,
+    titres, trDef, jingles, bande, ecran, montage, invite,
+    defile: texte(d.defile, 400).trim(),
     debut: nombre(d.debut, 0, 1e14) ? Math.round(d.debut) : 0,
     pause: nombre(d.pause, 0, 1e14) ? Math.round(d.pause) : 0,
     boucle: [0, 1, 2].includes(d.boucle) ? d.boucle : base.boucle,

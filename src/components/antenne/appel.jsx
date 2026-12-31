@@ -1,0 +1,134 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/afoluku-radio/audio';
+import { Participation } from '@/lib/antenne/direct';
+import { Suivi } from '@/lib/antenne/suivi';
+
+const REFUS = { NotAllowedError: 'Autorise la caméra et le micro dans ton navigateur, puis réessaie.', NotFoundError: 'Je ne trouve pas de caméra ou de micro sur cet appareil.', NotReadableError: 'Une autre application utilise déjà ta caméra ou ton micro. Ferme-la, puis réessaie.' };
+
+export default function Appel({ code }) {
+  const [nom, setNom] = useState('');
+  const [etape, setEtape] = useState('nom'); // nom, attente, dedans, connexion, fini
+  const [erreur, setErreur] = useState('');
+  const [antenne, setAntenne] = useState(false);
+  const [micro, setMicro] = useState(true);
+  const [image, setImage] = useState(null);
+  const flux = useRef(null);
+  const appel = useRef(null);
+  const suivi = useRef(null);
+  const moi = useRef(null);
+  const lui = useRef(null);
+  const son = useRef(null);
+  const essai = useRef(0);
+
+  useEffect(() => () => {
+    essai.current += 1;
+    clearTimeout(suivi.current?.relance);
+    suivi.current?.arreter();
+    appel.current?.sortir();
+    flux.current?.getTracks().forEach((t) => t.stop());
+  }, []);
+  useEffect(() => {
+    if (!image) return;
+    const el = lui.current;
+    image.attach(el);
+    return () => { image.detach(el); };
+  }, [image]);
+
+  const finir = (message = '') => {
+    essai.current += 1;
+    clearTimeout(suivi.current?.relance);
+    suivi.current?.arreter();
+    const a = appel.current;
+    appel.current = null;
+    a?.sortir();
+    flux.current?.getTracks().forEach((t) => t.stop());
+    flux.current = null;
+    setAntenne(false);
+    setImage(null);
+    setErreur(message);
+    setEtape(message ? 'nom' : 'fini');
+  };
+
+  const connecter = async (n) => {
+    try {
+      const acces = await api('/api/antenne/direct', 'POST', { action: 'inviter', code, nom: nom.trim() });
+      if (essai.current !== n) return;
+      const p = (appel.current = new Participation({
+        surEtat: (e) => { if (appel.current !== p) return; if (e === 'parti') finir(); else setEtape(e); },
+        surVoix: (v) => { son.current.srcObject = v; if (v) son.current.play().catch(() => {}); },
+        surImage: setImage,
+      }));
+      const s = suivi.current;
+      const voir = () => setAntenne(p.suivre(s.programme?.invite));
+      s.surChangement = voir;
+      p.surNouveau = () => s.lire();
+      s.demarrer();
+      await p.entrer(acces, flux.current);
+      voir();
+    } catch (e) {
+      if (essai.current !== n) return;
+      if (e.status === 425 || e.status === 409) { setEtape('attente'); suivi.current.relance = setTimeout(() => connecter(n), 4000); } else finir(e.status ? e.message : 'La connexion ne passe pas. Essaie en Wi-Fi ou en 4G, puis réessaie.');
+    }
+  };
+
+  const entrer = async (e) => {
+    e.preventDefault();
+    if (etape === 'connexion') return;
+    setErreur('');
+    setEtape('connexion');
+    son.current.play().catch(() => {});
+    try {
+      flux.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch (x) {
+      setErreur(REFUS[x.name] || 'Ton navigateur n’ouvre pas la caméra. Ouvre ce lien dans Safari ou Chrome.');
+      return setEtape('nom');
+    }
+    moi.current.srcObject = flux.current;
+    setMicro(true);
+    suivi.current = new Suivi(() => {}, 3000);
+    connecter((essai.current += 1));
+  };
+
+  const dedans = etape !== 'nom' && etape !== 'fini';
+  return (
+    <main className="antenne appel">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/antenne/logo-blanc.png" alt="AFOLUKU Radio" style={{ width: 170, alignSelf: 'flex-start' }} />
+      {etape === 'nom' && (
+        <>
+          <h1>Tu es invité sur AFOLUKU Radio</h1>
+          <p>Mets un casque ou des écouteurs si tu peux. Tu arrives d’abord en coulisses : le public ne te voit pas encore.</p>
+          {erreur && <p role="alert" className="appel-etat">{erreur}</p>}
+          <form onSubmit={entrer}>
+            <label>Ton nom ou ton pseudo<input required maxLength={40} value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="nickname" /></label>
+            <button>Rejoindre l’émission</button>
+          </form>
+        </>
+      )}
+      {etape === 'fini' && (
+        <>
+          <h1>L’appel est terminé</h1>
+          <p>Merci d’être passé. Tu peux fermer cette page.</p>
+          <button onClick={() => setEtape('nom')}>Revenir dans l’émission</button>
+        </>
+      )}
+      {dedans && (
+        <p role="status" className="appel-etat" data-antenne={antenne ? 'oui' : 'non'}>
+          {antenne ? 'Tu es à l’antenne, le public te voit et t’entend.' : etape === 'attente' ? 'L’animateur n’est pas encore prêt. Reste ici, tu entreras tout seul.' : etape === 'connexion' ? 'Connexion…' : 'Tu es en coulisses. L’animateur te voit, pas le public.'}
+        </p>
+      )}
+      <div className="appel-videos" style={dedans ? undefined : { display: 'none' }}>
+        <div className="moi"><video ref={moi} autoPlay muted playsInline /><span>{nom}</span></div>
+        <div>{image ? <video ref={lui} autoPlay muted playsInline /> : 'L’animateur n’a pas mis sa caméra'}<span>AFOLUKU Radio</span></div>
+      </div>
+      <audio ref={son} autoPlay playsInline />
+      {dedans && (
+        <div className="appel-boutons">
+          {etape === 'dedans' && <button aria-pressed={!micro} onClick={() => { appel.current?.couper(micro); setMicro(!micro); }}>{micro ? 'Couper mon micro' : 'Rouvrir mon micro'}</button>}
+          <button data-rouge="" onClick={() => finir()}>Quitter</button>
+        </div>
+      )}
+    </main>
+  );
+}

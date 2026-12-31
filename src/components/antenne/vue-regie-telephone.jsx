@@ -6,6 +6,10 @@ import Camera from './camera';
 import BarreLecture from './barre-lecture';
 import Emissions from './emissions';
 import Niveau from './niveau';
+import Plateau from './plateau';
+import Habillage from './habillage';
+import EditeurScene from './editeur-scene';
+import Invites from './invites';
 
 export default function VueRegieTelephone({ v }) {
   return (
@@ -181,130 +185,15 @@ export default function VueRegieTelephone({ v }) {
                   }}
                 >
                   {v.pCam && (
-                    <>
-                      <Camera flux={v.flux} />
-                      <div style={{ position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none', containerType: 'inline-size' }}>
-                        {v.pBande && (
-                          <>
-                            <div
-                              className="bn"
-                              style={{
-                                position: 'absolute',
-                                left: '0',
-                                right: '0',
-                                bottom: '0',
-                                minHeight: '8.4cqw',
-                                display: 'flex',
-                                alignItems: 'stretch',
-                                background: 'rgba(3, 3, 4, 0.9)',
-                                color: '#FFFFFF',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  boxSizing: 'border-box',
-                                  flex: 'none',
-                                  maxWidth: '56cqw',
-                                  padding: '1cqw 5cqw 1cqw 3.4cqw',
-                                  background: 'linear-gradient(100deg, #FFE98F 0%, #FCC817 50%, #F59E00 100%)',
-                                  clipPath: 'polygon(0 0, 100% 0, calc(100% - 2.6cqw) 100%, 0 100%)',
-                                  color: '#030304',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  fontFamily: 'Montserrat, sans-serif',
-                                  fontWeight: '900',
-                                  fontStyle: 'italic',
-                                  letterSpacing: '-0.03em',
-                                  lineHeight: '1.05',
-                                  fontSize: '4.4cqw',
-                                  overflowWrap: 'anywhere',
-                                }}
-                              >
-                                {v.pGrand}
-                              </div>
-                              {v.pABas && (
-                                <>
-                                  <div
-                                    className="bs"
-                                    style={{
-                                      flex: '1',
-                                      minWidth: '0',
-                                      padding: '0.8cqw 3.4cqw 0.8cqw 1.4cqw',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '1.8cqw',
-                                      fontWeight: '500',
-                                      fontSize: '2.9cqw',
-                                      lineHeight: '1.25',
-                                    }}
-                                  >
-                                    {v.pAQui && (
-                                      <>
-                                        <span
-                                          style={{
-                                            flex: 'none',
-                                            maxWidth: '24cqw',
-                                            fontFamily: 'Montserrat, sans-serif',
-                                            fontWeight: '800',
-                                            fontSize: '3.8cqw',
-                                            lineHeight: '1.05',
-                                            color: '#FCC817',
-                                          }}
-                                        >
-                                          {v.pQui}
-                                        </span>
-                                      </>
-                                    )}
-                                    <span style={{ minWidth: '0', overflowWrap: 'anywhere' }}>{v.pBas}</span>
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          </>
-                        )}
-                        {v.pDefile && (
-                          <>
-                            <div
-                              style={{
-                                position: 'absolute',
-                                left: '0',
-                                right: '0',
-                                bottom: '0',
-                                height: '8.4cqw',
-                                display: 'flex',
-                                background: 'rgba(3, 3, 4, 0.9)',
-                                color: '#FFFFFF',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  position: 'relative',
-                                  zIndex: '1',
-                                  flex: 'none',
-                                  padding: '0 4cqw 0 3.6cqw',
-                                  background: 'linear-gradient(100deg, #FFE98F 0%, #FCC817 50%, #F59E00 100%)',
-                                  clipPath: 'polygon(0 0, 100% 0, calc(100% - 2.2cqw) 100%, 0 100%)',
-                                  color: '#030304',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  fontFamily: 'Montserrat, sans-serif',
-                                  fontWeight: '800',
-                                  letterSpacing: '-0.02em',
-                                  lineHeight: '1.1',
-                                  fontSize: '3.6cqw',
-                                }}
-                              >
-                                {v.pHaut}
-                              </div>
-                              <div style={{ flex: '1', minWidth: '0', overflow: 'hidden', lineHeight: '8.4cqw', fontWeight: '600', fontSize: '3.4cqw' }}>
-                                <span className="df">{v.pBas}</span>
-                              </div>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </>
+                    <Plateau
+                      montage={v.pMontage}
+                      defile={v.pDefileT}
+                      nomInvite={v.nInvite}
+                      camera={<Camera flux={v.flux} />}
+                      invite={v.fInvite && <Camera flux={v.fInvite} nom="Invité" />}
+                    />
                   )}
+                  <Habillage bande={v.pBandeO} defile={v.pDefileT} />
                   {v.pEcr && (
                     <>
                       <div style={{ position: 'absolute', inset: '0', containerType: 'inline-size' }}>
@@ -466,130 +355,15 @@ export default function VueRegieTelephone({ v }) {
                   }}
                 >
                   {v.aCam && (
-                    <>
-                      <Camera flux={v.flux} />
-                      <div style={{ position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none', containerType: 'inline-size' }}>
-                        {v.aBande && (
-                          <>
-                            <div
-                              className="bn"
-                              style={{
-                                position: 'absolute',
-                                left: '0',
-                                right: '0',
-                                bottom: '0',
-                                minHeight: '8.4cqw',
-                                display: 'flex',
-                                alignItems: 'stretch',
-                                background: 'rgba(3, 3, 4, 0.9)',
-                                color: '#FFFFFF',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  boxSizing: 'border-box',
-                                  flex: 'none',
-                                  maxWidth: '56cqw',
-                                  padding: '1cqw 5cqw 1cqw 3.4cqw',
-                                  background: 'linear-gradient(100deg, #FFE98F 0%, #FCC817 50%, #F59E00 100%)',
-                                  clipPath: 'polygon(0 0, 100% 0, calc(100% - 2.6cqw) 100%, 0 100%)',
-                                  color: '#030304',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  fontFamily: 'Montserrat, sans-serif',
-                                  fontWeight: '900',
-                                  fontStyle: 'italic',
-                                  letterSpacing: '-0.03em',
-                                  lineHeight: '1.05',
-                                  fontSize: '4.4cqw',
-                                  overflowWrap: 'anywhere',
-                                }}
-                              >
-                                {v.aGrand}
-                              </div>
-                              {v.aABas && (
-                                <>
-                                  <div
-                                    className="bs"
-                                    style={{
-                                      flex: '1',
-                                      minWidth: '0',
-                                      padding: '0.8cqw 3.4cqw 0.8cqw 1.4cqw',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '1.8cqw',
-                                      fontWeight: '500',
-                                      fontSize: '2.9cqw',
-                                      lineHeight: '1.25',
-                                    }}
-                                  >
-                                    {v.aAQui && (
-                                      <>
-                                        <span
-                                          style={{
-                                            flex: 'none',
-                                            maxWidth: '24cqw',
-                                            fontFamily: 'Montserrat, sans-serif',
-                                            fontWeight: '800',
-                                            fontSize: '3.8cqw',
-                                            lineHeight: '1.05',
-                                            color: '#FCC817',
-                                          }}
-                                        >
-                                          {v.aQui}
-                                        </span>
-                                      </>
-                                    )}
-                                    <span style={{ minWidth: '0', overflowWrap: 'anywhere' }}>{v.aBas}</span>
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          </>
-                        )}
-                        {v.aDefile && (
-                          <>
-                            <div
-                              style={{
-                                position: 'absolute',
-                                left: '0',
-                                right: '0',
-                                bottom: '0',
-                                height: '8.4cqw',
-                                display: 'flex',
-                                background: 'rgba(3, 3, 4, 0.9)',
-                                color: '#FFFFFF',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  position: 'relative',
-                                  zIndex: '1',
-                                  flex: 'none',
-                                  padding: '0 4cqw 0 3.6cqw',
-                                  background: 'linear-gradient(100deg, #FFE98F 0%, #FCC817 50%, #F59E00 100%)',
-                                  clipPath: 'polygon(0 0, 100% 0, calc(100% - 2.2cqw) 100%, 0 100%)',
-                                  color: '#030304',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  fontFamily: 'Montserrat, sans-serif',
-                                  fontWeight: '800',
-                                  letterSpacing: '-0.02em',
-                                  lineHeight: '1.1',
-                                  fontSize: '3.6cqw',
-                                }}
-                              >
-                                {v.aHaut}
-                              </div>
-                              <div style={{ flex: '1', minWidth: '0', overflow: 'hidden', lineHeight: '8.4cqw', fontWeight: '600', fontSize: '3.4cqw' }}>
-                                <span className="df">{v.aBas}</span>
-                              </div>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </>
+                    <Plateau
+                      montage={v.aMontage}
+                      defile={v.aDefileT}
+                      nomInvite={v.aNInvite}
+                      camera={<Camera flux={v.flux} />}
+                      invite={v.aFInvite && <Camera flux={v.aFInvite} nom="Invité" />}
+                    />
                   )}
+                  <Habillage bande={v.aBandeO} defile={v.aDefileT} />
                   {v.aEcr && (
                     <>
                       <div style={{ position: 'absolute', inset: '0', containerType: 'inline-size' }}>
@@ -2744,6 +2518,11 @@ export default function VueRegieTelephone({ v }) {
           </main>
         </>
       )}
+      {v.vI && (
+        <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '16px 20px' }}>
+          <Invites v={v} />
+        </main>
+      )}
       {v.vE && (
         <main style={{ flex: '1', minHeight: '0', overflowY: 'auto', padding: '16px 20px' }}>
           <Emissions v={v} />
@@ -2870,270 +2649,7 @@ export default function VueRegieTelephone({ v }) {
                 Nouvelle scène
               </button>
             </div>
-            {v.sEdition && (
-              <>
-                <div
-                  role="group"
-                  aria-label="Modifier la scène"
-                  style={{
-                    marginTop: '16px',
-                    padding: '18px',
-                    borderRadius: '16px',
-                    background: '#2A2B36',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
-                    gap: '16px',
-                  }}
-                >
-                  <div>
-                    <label htmlFor="scene-nom" style={{ display: 'block', fontWeight: '600', marginBottom: '6px' }}>
-                      Nom de la scène
-                    </label>
-                    <input
-                      id="scene-nom"
-                      type="text"
-                      maxLength="40"
-                      value={v.sNom}
-                      onChange={v.sEcrireNom}
-                      style={{
-                        boxSizing: 'border-box',
-                        width: '100%',
-                        height: '48px',
-                        padding: '0 14px',
-                        border: '0',
-                        borderRadius: '12px',
-                        background: '#FFFFFF',
-                        color: '#030304',
-                        fontFamily: 'Poppins, sans-serif',
-                        fontSize: '16px',
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: '600', marginBottom: '6px' }}>Image</div>
-                    <div role="group" aria-label="Image de la scène" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                      {v.sImages.map((c, i_c) => (
-                        <Fragment key={i_c}>
-                          <button
-                            onClick={c.choisir}
-                            aria-pressed={c.actif}
-                            disabled={c.non}
-                            style={{
-                              minHeight: '44px',
-                              padding: '0 16px',
-                              border: '0',
-                              borderRadius: '22px',
-                              background: c.fond,
-                              color: c.texte,
-                              fontWeight: '600',
-                              fontSize: '15px',
-                            }}
-                          >
-                            {c.nom}
-                          </button>
-                        </Fragment>
-                      ))}
-                    </div>
-                  </div>
-                  {v.sEcranOui && (
-                    <>
-                      <div>
-                        <label htmlFor="scene-titre" style={{ display: 'block', fontWeight: '600', marginBottom: '6px' }}>
-                          Grand titre
-                        </label>
-                        <input
-                          id="scene-titre"
-                          type="text"
-                          maxLength="60"
-                          value={v.sTitre}
-                          onChange={v.sEcrireTitre}
-                          style={{
-                            boxSizing: 'border-box',
-                            width: '100%',
-                            height: '48px',
-                            padding: '0 14px',
-                            border: '0',
-                            borderRadius: '12px',
-                            background: '#FFFFFF',
-                            color: '#030304',
-                            fontFamily: 'Poppins, sans-serif',
-                            fontSize: '16px',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="scene-texte" style={{ display: 'block', fontWeight: '600', marginBottom: '6px' }}>
-                          Petit texte
-                        </label>
-                        <input
-                          id="scene-texte"
-                          type="text"
-                          maxLength="120"
-                          value={v.sTexte}
-                          onChange={v.sEcrireTexte}
-                          style={{
-                            boxSizing: 'border-box',
-                            width: '100%',
-                            height: '48px',
-                            padding: '0 14px',
-                            border: '0',
-                            borderRadius: '12px',
-                            background: '#FFFFFF',
-                            color: '#030304',
-                            fontFamily: 'Poppins, sans-serif',
-                            fontSize: '16px',
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Couleur</div>
-                        <div role="group" aria-label="Couleur du carton" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          {v.sCouleurs.map((c, i_c) => (
-                            <Fragment key={i_c}>
-                              <button
-                                onClick={c.choisir}
-                                aria-pressed={c.actif}
-                                disabled={c.non}
-                                style={{
-                                  minHeight: '44px',
-                                  padding: '0 16px',
-                                  border: '0',
-                                  borderRadius: '22px',
-                                  background: c.fond,
-                                  color: c.texte,
-                                  fontWeight: '600',
-                                  fontSize: '15px',
-                                }}
-                              >
-                                {c.nom}
-                              </button>
-                            </Fragment>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                  {v.sCameraOui && (
-                    <>
-                      <div>
-                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Bande</div>
-                        <div role="group" aria-label="Bande de la scène" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          {v.sBandes.map((c, i_c) => (
-                            <Fragment key={i_c}>
-                              <button
-                                onClick={c.choisir}
-                                aria-pressed={c.actif}
-                                disabled={c.non}
-                                style={{
-                                  minHeight: '44px',
-                                  padding: '0 16px',
-                                  border: '0',
-                                  borderRadius: '22px',
-                                  background: c.fond,
-                                  color: c.texte,
-                                  fontWeight: '600',
-                                  fontSize: '15px',
-                                }}
-                              >
-                                {c.nom}
-                              </button>
-                            </Fragment>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                  {v.sImageOui && (
-                    <>
-                      <div>
-                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Logo</div>
-                        <div role="group" aria-label="Logo sur l’image" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          {v.sLogos.map((c, i_c) => (
-                            <Fragment key={i_c}>
-                              <button
-                                onClick={c.choisir}
-                                aria-pressed={c.actif}
-                                disabled={c.non}
-                                style={{
-                                  minHeight: '44px',
-                                  padding: '0 16px',
-                                  border: '0',
-                                  borderRadius: '22px',
-                                  background: c.fond,
-                                  color: c.texte,
-                                  fontWeight: '600',
-                                  fontSize: '15px',
-                                }}
-                              >
-                                {c.nom}
-                              </button>
-                            </Fragment>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <div style={{ fontWeight: '600', marginBottom: '6px' }}>Mention</div>
-                        <div role="group" aria-label="Mention de la scène" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                          {v.sMentions.map((c, i_c) => (
-                            <Fragment key={i_c}>
-                              <button
-                                onClick={c.choisir}
-                                aria-pressed={c.actif}
-                                disabled={c.non}
-                                style={{
-                                  minHeight: '44px',
-                                  padding: '0 16px',
-                                  border: '0',
-                                  borderRadius: '22px',
-                                  background: c.fond,
-                                  color: c.texte,
-                                  fontWeight: '600',
-                                  fontSize: '15px',
-                                }}
-                              >
-                                {c.nom}
-                              </button>
-                            </Fragment>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                  <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                    <button
-                      onClick={v.sFermer}
-                      style={{
-                        minHeight: '48px',
-                        padding: '0 20px',
-                        border: '0',
-                        borderRadius: '12px',
-                        fontWeight: '600',
-                        fontSize: '16px',
-                        background: '#FCC817',
-                        color: '#030304',
-                      }}
-                    >
-                      Terminer
-                    </button>
-                    <button
-                      onClick={v.sSupprimer}
-                      style={{
-                        minHeight: '48px',
-                        padding: '0 20px',
-                        border: '0',
-                        borderRadius: '12px',
-                        fontWeight: '600',
-                        fontSize: '16px',
-                        background: '#3A3B48',
-                        color: '#FFFFFF',
-                      }}
-                    >
-                      Supprimer cette scène
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
+            {v.sEdition && <EditeurScene v={v} />}
           </main>
           <div style={{ flex: 'none', padding: '12px 20px', background: '#030304' }}>
             <button

@@ -1,6 +1,6 @@
 import { admin, body, handle, json, ApiError, check } from '@/lib/afoluku-radio/server';
-import { cameraToken, etatRelais } from '@/lib/afoluku-radio/camera-server';
-import { autreRegie, ligne, pourLePublic } from '@/lib/antenne/serveur';
+import { cameraToken, etatRelais, jetonInvite, sortirInvite } from '@/lib/afoluku-radio/camera-server';
+import { autreRegie, ligne, pourLePublic, regiePresente } from '@/lib/antenne/serveur';
 export const dynamic = 'force-dynamic';
 
 // Une seule salle : si une autre régie s'y connecte, LiveKit fait sortir la première.
@@ -24,6 +24,20 @@ export async function POST(req) {
       check(typeof data.appareil === 'string', 'Appareil inconnu.');
       if (autreRegie(await ligne(), data.appareil)) throw new ApiError(423, 'La régie est ouverte sur un autre appareil.');
       return json(await cameraToken(SALLE, true, true));
+    }
+    if (data.action === 'sortir') {
+      await admin();
+      check(typeof data.identite === 'string' && /^invite-[\w-]{36}$/.test(data.identite), 'Invité inconnu.');
+      await sortirInvite(SALLE, data.identite);
+      return json({ ok: true });
+    }
+    if (data.action === 'inviter') {
+      const r = await ligne();
+      const nom = typeof data.nom === 'string' ? data.nom.trim() : '';
+      if (!r.reglages.invitation || data.code !== r.reglages.invitation) throw new ApiError(404, 'Ce lien d’invitation n’est plus valable. Demande un nouveau lien à l’animateur.');
+      check(nom && nom.length <= 40, 'Écris ton nom ou ton pseudo.');
+      if (!regiePresente(r) || !r.reglages.coulisses) throw new ApiError(425, 'L’animateur n’est pas encore là.');
+      return json(await jetonInvite(SALLE, nom));
     }
     check(data.action === 'ecouter', 'Action inconnue.');
     if (req.headers.get('sec-fetch-site') === 'cross-site') throw new ApiError(403, 'Origine de la requête refusée.');

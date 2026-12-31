@@ -5,20 +5,21 @@ import { Suivi } from '@/lib/antenne/suivi';
 import { Lecteur } from '@/lib/antenne/lecteur';
 import { Reception } from '@/lib/antenne/direct';
 import Habillage from './habillage';
+import Plateau from './plateau';
 import { ListenerPresence, listenerId } from '@/lib/afoluku-radio/listener-presence';
 import { imagePublique, situer } from '@/lib/antenne/programme';
 
 const BARRES = 30;
 const repos = (i) => Math.round(10 + 34 * Math.abs(Math.sin(i * 1.7 + 0.6)));
 
-function CameraDirecte({ piste }) {
+function CameraDirecte({ piste, nom = 'Caméra de l’animateur' }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
     piste.attach(el);
     return () => { piste.detach(el); };
   }, [piste]);
-  return <video ref={ref} className="ecoute-camera" autoPlay muted playsInline aria-label="Caméra de l’animateur" />;
+  return <video ref={ref} className="ecoute-camera" autoPlay muted playsInline aria-label={nom} />;
 }
 
 export default function Ecoute({ lang }) {
@@ -27,7 +28,8 @@ export default function Ecoute({ lang }) {
   const [bloque, setBloque] = useState(false);
   const [charge, setCharge] = useState(false);
   const [video, setVideo] = useState(false);
-  const [camera, setCamera] = useState(null);
+  const [images, setImages] = useState({}); // caméras reçues : hote, invite-…
+  const [vertical, setVertical] = useState(null);
   const [sansCamera, setSansCamera] = useState(false);
   const [parle, setParle] = useState(false);
   const [volume, setVolume] = useState(80);
@@ -43,10 +45,19 @@ export default function Ecoute({ lang }) {
     l.volume = 0.8;
     l.parle = false;
     // Le relais du direct ne s'ouvre que pour ceux qui écoutent, et seulement pendant le direct.
+    // On n'entend un invité que si la régie l'a mis à l'antenne, micro ouvert.
+    const sons = new Map();
+    const voixInvite = () => { const i = s.programme?.invite; l.brancherVoix((i?.micro && sons.get(i.id)) || null, 'invite'); };
     const reception = new Reception({
-      surVoix: (flux) => l.brancherVoix(flux),
+      surVoix: (flux, qui) => {
+        if (qui === 'tous') { sons.clear(); l.brancherVoix(null); }
+        else if (qui === 'hote') l.brancherVoix(flux);
+        else if (flux) sons.set(qui, flux);
+        else sons.delete(qui);
+        voixInvite();
+      },
       surParle: (oui) => { l.parle = oui; setParle(oui); },
-      surImage: setCamera,
+      surImage: (piste, qui) => setImages((x) => (qui === 'tous' ? {} : { ...x, [qui]: piste })),
       // Un court délai au hasard évite que tout le public demande au même instant.
       surNouveau: () => setTimeout(() => s.lire(), Math.random() * 250),
     });
@@ -57,7 +68,7 @@ export default function Ecoute({ lang }) {
       const t = ici?.titres[0];
       setVue((avant) => {
         const suite = (ici?.titres || []).slice(1, 5).map((x) => ({ cle: `${x.uid}:${x.tours || 0}`, nom: x.nom, artiste: x.artiste }));
-        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: imagePublique(s.programme, t), bande: s.programme.bande || null, ecran: s.programme.ecran || null, logo: s.programme.logo, mention: s.programme.mention, suite };
+        const neuve = { pret: true, nom: t?.nom, artiste: t?.artiste, jingle: !!ici?.jingle, pause: !!s.programme.pause, direct: s.programme.direct, image: imagePublique(s.programme, t), bande: s.programme.bande || null, montage: s.programme.montage || null, defile: s.programme.defile || '', invite: s.programme.invite || null, ecran: s.programme.ecran || null, logo: s.programme.logo, mention: s.programme.mention, suite };
         return JSON.stringify(neuve) === JSON.stringify(avant) ? avant : neuve;
       });
     };
@@ -74,7 +85,10 @@ export default function Ecoute({ lang }) {
       navigator.sendBeacon('/api/antenne/auditeurs', new Blob([JSON.stringify(depart)], { type: 'application/json' }));
     };
     addEventListener('pagehide', partir);
-    const horloge = setInterval(() => { montrer(); signaler(); reception.suivre(ecoute.current && !!s.programme?.direct); }, 500);
+    const horloge = setInterval(() => { montrer(); voixInvite(); signaler(); reception.suivre(ecoute.current && !!s.programme?.direct); }, 500);
+    // Sur un téléphone tenu debout, le vertical est proposé d'office.
+    const portrait = matchMedia('(max-width: 800px) and (orientation: portrait)').matches;
+    setTimeout(() => setVertical((x) => x ?? portrait));
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let image;
     const dessiner = () => {
@@ -90,7 +104,13 @@ export default function Ecoute({ lang }) {
 
   const clip = vue.image === 'Clip';
   const carton = vue.image === 'Écran' && vue.ecran;
-  const enCamera = vue.image === 'Caméra' && !!camera && !sansCamera;
+  const camera = images.hote || null;
+  const deLInvite = (vue.invite && images[vue.invite.id]) || null;
+  const uneImage = !!camera || !!deLInvite;
+  const enCamera = vue.image === 'Caméra' && uneImage && !sansCamera;
+  // Seules les images à deux cases changent entre TV et vertical.
+  const deuxCases = enCamera && ['Duo', 'Texte'].includes(vue.montage?.type);
+  const debout = deuxCases && vertical;
   const visible = video && clip;
   const mention = vue.direct && vue.mention !== 'Aucune' ? vue.mention : null;
   useEffect(() => { lecteur.current?.montrer(visible ? ecran.current : null); }, [visible]);
@@ -136,7 +156,13 @@ export default function Ecoute({ lang }) {
                 <svg aria-hidden="true" width="22" height="22" viewBox="0 0 26 26"><path d={joue ? 'M5 3H11V23H5ZM15 3H21V23H15Z' : 'M6 2L23 13L6 24Z'} fill="#FCC817" /></svg>
                 {joue ? 'Couper le son' : 'Écouter le direct'}
               </button>
-              {vue.image === 'Caméra' && camera && <button className="ecoute-video" onClick={() => setSansCamera(!sansCamera)} aria-pressed={!sansCamera}>{sansCamera ? 'Voir la vidéo' : 'Couper la vidéo'}</button>}
+              {vue.image === 'Caméra' && uneImage && <button className="ecoute-video" onClick={() => setSansCamera(!sansCamera)} aria-pressed={!sansCamera}>{sansCamera ? 'Voir la vidéo' : 'Couper la vidéo'}</button>}
+              {deuxCases && (
+                <div className="ecoute-format" role="group" aria-label="Format de l’image">
+                  <button onClick={() => setVertical(false)} aria-pressed={!vertical}>Mode TV</button>
+                  <button onClick={() => setVertical(true)} aria-pressed={!!vertical}>Vertical</button>
+                </div>
+              )}
               {clip && <button className="ecoute-video" onClick={() => setVideo(!video)} aria-pressed={video}>{video ? 'Couper la vidéo' : 'Voir la vidéo'}</button>}
             </div>
             {bloque && <p role="alert" style={{ margin: '0 0 12px', fontWeight: 600 }}>Ton navigateur a bloqué le son. Appuie encore une fois sur le bouton.</p>}
@@ -146,10 +172,19 @@ export default function Ecoute({ lang }) {
               <span style={{ minWidth: 48 }}>{volume} %</span>
             </label>
           </div>
-          <div className="ecoute-cadre" data-image={visible || carton || enCamera ? 'oui' : 'non'}>
+          <div className="ecoute-cadre" data-format={debout ? 'vertical' : 'tv'} data-image={visible || carton || enCamera ? 'oui' : 'non'}>
             <div ref={ecran} style={{ position: 'absolute', inset: 0 }} />
-            {enCamera && <CameraDirecte piste={camera} />}
-            {enCamera && <Habillage bande={vue.bande} mention={mention} logo={vue.logo} />}
+            {enCamera && (
+              <Plateau
+                montage={vue.montage}
+                defile={vue.defile}
+                vertical={debout}
+                nomInvite={vue.invite?.nom || 'Invité'}
+                camera={camera && <CameraDirecte piste={camera} />}
+                invite={deLInvite && <CameraDirecte piste={deLInvite} nom={`Caméra de ${vue.invite.nom}`} />}
+              />
+            )}
+            {enCamera && <Habillage bande={vue.bande} defile={vue.defile} mention={mention} logo={vue.logo} />}
             {carton && (
               <div className="ecoute-carton" data-couleur={carton.couleur}>
                 <b>{carton.titre}</b>
@@ -158,7 +193,7 @@ export default function Ecoute({ lang }) {
                 {vue.logo && <img src={carton.couleur === 'Jaune' ? '/antenne/logo-noir.png' : '/antenne/logo-blanc.png'} alt="" />}
               </div>
             )}
-            {carton && mention && <Habillage mention={mention} />}
+            {carton && (mention || vue.defile) && <Habillage mention={mention} defile={vue.defile} />}
             {!visible && !carton && !enCamera && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -169,7 +204,7 @@ export default function Ecoute({ lang }) {
               </>
             )}
             {visible && !joue && <p style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0, fontWeight: 600 }}>Appuie sur « Écouter le direct » pour lancer la vidéo.</p>}
-            {visible && <Habillage mention={mention} logo={vue.logo} />}
+            {visible && <Habillage mention={mention} logo={vue.logo} defile={vue.defile} />}
           </div>
         </div>
       </section>

@@ -27,7 +27,7 @@ export async function cameraState() {
 export async function cameraToken(session, publish = false, messages = false) {
     requireCameraConfig();
     const token = new AccessToken(reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { identity: publish ? `studio-${session}` : `viewer-${crypto.randomUUID()}`, ttl: '5m' });
-    token.addGrant({roomJoin:true,room:`afoluku-${session}`,canPublish:publish,canSubscribe:!publish,canPublishData:publish && messages,...(publish?{canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE]}:{})});
+    token.addGrant({roomJoin:true,room:`afoluku-${session}`,canPublish:publish,canSubscribe:!publish || messages,canPublishData:publish && messages,...(publish?{canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE]}:{})});
     return { url:reglage('LIVEKIT_URL'), token:await token.toJwt(), session };
 }
 export async function removeCameraRoom(session) {
@@ -44,12 +44,29 @@ export async function stopCurrentCamera() {
  }catch(error){if(error.code!=='42P01')throw error;}
 }
 
+const serviceSalles = () => new RoomServiceClient(reglage('LIVEKIT_URL').replace(/^ws/, 'http'), reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { requestTimeout: 8 });
+
+/** Invité d'une émission : il publie sa caméra et son micro, mais lui seul décide, avec la régie, qui peut les recevoir. */
+export async function jetonInvite(session, nom) {
+    requireCameraConfig();
+    const salle = `afoluku-${session}`;
+    const presents = await serviceSalles().listParticipants(salle).catch(() => []);
+    if (presents.filter((p) => p.identity.startsWith('invite-')).length >= 3) throw new ApiError(409, 'Il y a déjà trois invités. Réessaie dans un instant.');
+    const identite = `invite-${crypto.randomUUID()}`;
+    const token = new AccessToken(reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { identity: identite, name: nom, ttl: '5m' });
+    token.addGrant({ roomJoin: true, room: salle, canPublish: true, canSubscribe: true, canPublishData: false, canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE] });
+    return { url: reglage('LIVEKIT_URL'), token: await token.toJwt(), identite };
+}
+export async function sortirInvite(session, identite) {
+    requireCameraConfig();
+    await serviceSalles().removeParticipant(`afoluku-${session}`, identite).catch(() => {});
+}
+
 /** État du relais, sans donnée sensible : sert à dire ce qui bloque un direct. */
 export async function etatRelais() {
     if (!cameraConfigured()) return 'absent';
     try {
-        const client = new RoomServiceClient(reglage('LIVEKIT_URL').replace(/^ws/, 'http'), reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { requestTimeout: 8 });
-        await client.listRooms([]);
+        await serviceSalles().listRooms([]);
         return 'ok';
     } catch (e) {
         console.error('Relais LiveKit', new URL(reglage('LIVEKIT_URL')).host, e.status ?? '', e.code ?? e.cause?.code ?? '', e.message);

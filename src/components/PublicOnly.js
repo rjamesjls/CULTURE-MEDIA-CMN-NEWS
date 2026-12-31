@@ -22,7 +22,7 @@ export default function PublicOnly({ children }) {
   }
   
   // Nouvelle page radio : son propre en-tête, sans le menu du site
-  if (pathname && pathname.match(/^\/[a-z]{2,3}\/radio-direct\/?$/)) {
+  if (pathname && pathname.match(/^\/[a-z]{2,3}\/radio-(direct|invite)\/?$/)) {
     return null;
   }
 

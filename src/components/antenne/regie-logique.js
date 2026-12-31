@@ -39,15 +39,21 @@ const DIFFUSE = [
   'parle',
   'bAnt',
   'ecran',
+  'montage',
+  'defile',
+  'invite',
   'logo',
   'mention',
   'volBip',
   'v',
 ];
-const MEMO = ['scenes', 'sAnt', 'listeB', 'bs', 'volPre', 'volDir'];
+const MEMO = ['invitation', 'coulisses', 'scenes', 'sAnt', 'listeB', 'bs', 'volPre', 'volDir'];
+// Assez long pour ne pas se deviner.
+const lienNeuf = () => crypto.randomUUID().replaceAll('-', '');
 const ONGLETS = {
   Antenne: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3',
   Scènes: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  Invités: 'M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6',
   Musique: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0',
   Émissions: 'M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18M12 9a3 3 0 1 1 0 6a3 3 0 0 1 0-6',
 };
@@ -104,6 +110,16 @@ export default class RegieLogique extends Component {
     sec: 0,
     recs: [],
     casque: false,
+    coulisses: false,
+    invitation: '',
+    aparte: true,
+    invites: [], // personnes connectées
+    invite: null, // celle qui est à l'antenne
+    nomsInvites: {},
+    ecouteInv: null,
+    copie: false,
+    montage: null,
+    defile: '',
     volMoi: 70,
     avantCam: true,
     retour: '',
@@ -163,7 +179,48 @@ export default class RegieLogique extends Component {
         mention: 'Aucune',
       },
       { id: 'animateur', nom: 'Animateur', source: 'Caméra', titre: '', texte: '', couleur: 'Jaune', bande: 'animateur', logo: true, mention: 'Direct' },
-      { id: 'invite', nom: 'Invité', source: 'Caméra', titre: '', texte: '', couleur: 'Jaune', bande: 'invite', logo: true, mention: 'Direct' },
+      {
+        id: 'texte',
+        nom: 'Caméra et texte',
+        source: 'Caméra',
+        montage: 'Texte',
+        cadre: 'Aucun',
+        titre: 'Le sujet du jour',
+        texte: 'Écris ici ce que tu veux afficher à côté de ta caméra.',
+        couleur: 'Jaune',
+        bande: null,
+        defile: 'Bienvenue sur AFOLUKU Radio',
+        logo: true,
+        mention: 'Direct',
+      },
+      {
+        id: 'duo',
+        nom: 'Interview',
+        source: 'Caméra',
+        montage: 'Duo',
+        cadre: 'Jaune',
+        titre: '',
+        texte: '',
+        couleur: 'Noir',
+        bande: null,
+        defile: '',
+        logo: true,
+        mention: 'Direct',
+      },
+      {
+        id: 'invite',
+        nom: 'Invité seul',
+        source: 'Caméra',
+        montage: 'Invité',
+        cadre: 'Aucun',
+        titre: '',
+        texte: '',
+        couleur: 'Noir',
+        bande: null,
+        defile: '',
+        logo: true,
+        mention: 'Direct',
+      },
       { id: 'clip', nom: 'Clip', source: 'Clip', titre: '', texte: '', couleur: 'Jaune', bande: null, logo: true, mention: 'Aucune' },
       {
         id: 'pause',
@@ -312,7 +369,14 @@ export default class RegieLogique extends Component {
           return this.setState({ avis: 'Le direct a été repris sur un autre appareil.' });
         }
         this.setState({ relais: 'connexion' });
-        this.retour = setTimeout(() => this.state.direct && this.ouvrirDirect(), 1500);
+        this.retour = setTimeout(() => (this.state.direct || this.state.coulisses) && this.ouvrirDirect(), 1500);
+      },
+      surInvites: (invites) => {
+        const s = this.state;
+        // Invité parti alors qu'il était à l'antenne : l'image revient sur l'animateur.
+        const parti = s.invite && !invites.some((x) => x.id === s.invite.id);
+        const deux = parti && s.montage && ['Duo', 'Invité'].includes(s.montage.type);
+        this.setState({ invites, ...(parti ? { invite: null } : {}), ...(deux ? { montage: null, sAnt: null } : {}) });
       },
     });
     this.dessiner();
@@ -372,15 +436,16 @@ export default class RegieLogique extends Component {
     if (DIFFUSE.some(change) || MEMO.some(change)) this.publier();
     if (change('lecture') && this.state.lecture && !this.retourCoupe) this.ouvrirRetour();
     if (change('occupee') && this.state.occupee && this.state.direct) return this.rendre();
-    if (change('direct')) {
-      if (this.state.direct) this.ouvrirDirect();
+    if (change('direct') || change('coulisses')) {
+      this.emission.reserver(!this.state.direct);
+      if (this.state.direct || this.state.coulisses) this.ouvrirDirect(change('direct') && this.state.direct);
       else this.fermerDirect();
     }
-    if (change('parle')) this.emission.parler(this.state.parle);
+    if (['parle', 'direct', 'coulisses', 'aparte'].some(change)) this.emission.parler(this.microOuvert());
     if (change('casque')) this.lecteur.silence = !this.state.casque;
     if (change('casque') || change('volMoi')) this.emission.entendre(this.state.casque ? this.state.volMoi / 100 : 0);
     if (change('v')) this.emission.regler(this.state.v[0] / 100);
-    if (['prev', 'camera', 'direct', 'video', 'ecran', 'avantCam', 'flux'].some(change)) this.suivreCamera();
+    if (['invites', 'coulisses', 'prev', 'camera', 'direct', 'video', 'ecran', 'avantCam', 'flux'].some(change)) this.suivreCamera();
   }
 
   // ---- Enregistrement, dans le navigateur
@@ -397,6 +462,7 @@ export default class RegieLogique extends Component {
           parle: this.state.parle,
           volume: this.state.v[0] / 100,
           camera: this.state.camera && this.state.direct ? this.state.flux : null,
+          invite: this.state.invite ? this.state.invites.find((x) => x.id === this.state.invite.id) || null : null,
         }),
       });
       try {
@@ -432,21 +498,34 @@ export default class RegieLogique extends Component {
   }
 
   // ---- Direct : le micro, puis la caméra
-  async ouvrirDirect() {
-    clearTimeout(this.attente);
-    this.attente = setTimeout(() => this.setState({ arrive: true }), 8000);
+  // Hors antenne, le micro sert à parler avec l'invité ; à l'antenne, seul le bouton Parler l'ouvre.
+  microOuvert() {
+    const s = this.state;
+    return s.direct ? s.parle : s.coulisses && s.aparte;
+  }
+  // Un même MediaStream par piste : la vidéo ne se recharge pas à chaque affichage.
+  fluxInvite(piste) {
+    this.fluxs ||= new WeakMap();
+    if (!this.fluxs.has(piste)) this.fluxs.set(piste, new MediaStream([piste]));
+    return this.fluxs.get(piste);
+  }
+  async ouvrirDirect(antenne) {
+    if (antenne) {
+      clearTimeout(this.attente);
+      this.attente = setTimeout(() => this.setState({ arrive: true }), 8000);
+    }
     this.emission.regler(this.state.v[0] / 100);
-    this.emission.parler(this.state.parle);
+    this.emission.parler(this.microOuvert());
     navigator.wakeLock
       ?.request('screen')
-      .then((v) => (this.state.direct ? (this.veille = v) : v.release()))
+      .then((v) => (this.state.direct || this.state.coulisses ? (this.veille?.release(), (this.veille = v)) : v.release()))
       .catch(() => {});
     try {
       await this.emission.ouvrir(this.appareil);
-      if (this.state.direct) this.suivreCamera();
+      this.suivreCamera();
     } catch (e) {
       this.rendre();
-      this.setState({ avis: e.message || 'Le direct ne s’ouvre pas. Réessaie.' });
+      this.setState({ coulisses: false, avis: e.message || 'Le direct ne s’ouvre pas. Réessaie.' });
     }
   }
   fermerDirect() {
@@ -456,10 +535,18 @@ export default class RegieLogique extends Component {
     this.emission.fermer();
     this.setState({ arrive: false });
   }
+  sortirInvite(identite) {
+    api('/api/antenne/direct', 'POST', { action: 'sortir', identite }).catch((e) => this.setState({ avis: e.message }));
+  }
   rendre() {
     const s = this.state;
     this.t0 = 0;
+    clearTimeout(this.attente);
     this.setState({
+      arrive: false,
+      montage: null,
+      defile: '',
+      invite: null,
       direct: false,
       parle: false,
       camera: false,
@@ -482,7 +569,8 @@ export default class RegieLogique extends Component {
   }
   // La caméra ne s'allume que si Preview ou l'antenne la montre.
   async suivreCamera() {
-    const besoin = () => this.state.prev === 'Caméra' || (this.state.camera && this.state.direct);
+    const enCoulisses = () => !this.state.direct && this.state.coulisses && this.state.invites.length > 0;
+    const besoin = () => this.state.prev === 'Caméra' || (this.state.camera && this.state.direct) || enCoulisses();
     if (!besoin()) {
       this.emission.montrer(null);
       if (this.state.flux) {
@@ -510,7 +598,7 @@ export default class RegieLogique extends Component {
       }
     }
     if (this.camOuvre) return;
-    this.emission.montrer(s.camera && s.direct && s.video && !s.ecran ? s.flux.getVideoTracks()[0] : null);
+    this.emission.montrer((s.camera && s.direct && s.video && !s.ecran) || enCoulisses() ? s.flux.getVideoTracks()[0] : null);
   }
   // Le son de l'antenne dans la régie. Il part avec « Lire », sauf si l'animateur l'a coupé lui-même.
   ouvrirRetour() {
@@ -558,6 +646,9 @@ export default class RegieLogique extends Component {
       parle: s.parle,
       bande: s.bAnt,
       ecran: s.ecran,
+      montage: s.montage,
+      defile: s.defile,
+      invite: s.invite,
       logo: s.logo,
       mention: s.mention,
     };
@@ -585,6 +676,14 @@ export default class RegieLogique extends Component {
     return t;
   }
 
+  // Les scènes déjà enregistrées reçoivent les nouvelles, une seule fois.
+  nouvellesScenes(anciennes) {
+    const neuves = this.state.scenes.filter((x) => ['texte', 'duo', 'invite'].includes(x.id));
+    const gardees = anciennes.filter((x) => x.id !== 'invite');
+    const rang = gardees.findIndex((x) => x.id === 'animateur') + 1;
+    return [...gardees.slice(0, rang), ...neuves, ...gardees.slice(rang)].slice(0, 24);
+  }
+
   async charger(silencieux) {
     const depart = Date.now();
     try {
@@ -596,7 +695,7 @@ export default class RegieLogique extends Component {
       const titres = prog.titres.filter((t) => par.has(t.id)).map((t) => this.titreDe(par.get(t.id), t));
       this.debut = prog.debut;
       this.pause = prog.pause;
-      const { micro, scenes, sAnt, listeB, bs, volPre, volDir } = d.reglages;
+      const { micro, invitation, versionScenes, scenes, sAnt, listeB, bs, volPre, volDir } = d.reglages;
       this.enInterne(() =>
         this.setState({
           pret: true,
@@ -620,11 +719,14 @@ export default class RegieLogique extends Component {
           video: prog.video,
           bAnt: prog.bande,
           ecran: prog.ecran || null,
+          montage: prog.montage || null,
+          defile: prog.defile || '',
+          invitation: invitation || '',
           logo: prog.logo,
           mention: prog.mention,
           ...(silencieux ? { edit: null, pre: null, trOuv: null } : {}),
           ...(listeB ? { listeB } : {}),
-          ...(scenes ? { scenes, sAnt: sAnt ?? null } : {}),
+          ...(scenes ? { scenes: versionScenes ? scenes : this.nouvellesScenes(scenes), sAnt: sAnt ?? null } : {}),
           ...(bs !== undefined ? { bs } : {}),
           ...(volPre !== undefined ? { volPre } : {}),
           ...(volDir !== undefined ? { volDir } : {}),
@@ -663,7 +765,18 @@ export default class RegieLogique extends Component {
           appareil: this.appareil,
           revision: this.revision,
           programme: this.versProgramme(),
-          reglages: { micro: s.v[0], scenes: s.scenes, sAnt: s.sAnt, listeB: s.listeB, bs: s.bs, volPre: s.volPre, volDir: s.volDir },
+          reglages: {
+            versionScenes: 2,
+            invitation: s.invitation,
+            coulisses: s.coulisses,
+            micro: s.v[0],
+            scenes: s.scenes,
+            sAnt: s.sAnt,
+            listeB: s.listeB,
+            bs: s.bs,
+            volPre: s.volPre,
+            volDir: s.volDir,
+          },
         }),
       });
       const d = await r.json();
@@ -1429,7 +1542,27 @@ export default class RegieLogique extends Component {
       fond: actif ? blanc : '#3A3B48',
       texte: actif ? noir : non ? '#A9ABBD' : blanc,
     });
+    // Montage de la scène : une ou deux caméras, texte à côté, cadres.
+    const monNom = s.listeB.find((b) => b.id === 'animateur')?.haut || '';
+    const mP =
+      sc && prev === 'Caméra' && (sc.montage || (sc.cadre && sc.cadre !== 'Aucun'))
+        ? {
+            type: sc.montage || 'Seul',
+            titre: sc.montage === 'Texte' ? sc.titre : '',
+            texte: sc.montage === 'Texte' ? sc.texte : '',
+            couleur: sc.couleur,
+            nom: monNom,
+            cadre: sc.cadre || 'Aucun',
+          }
+        : null;
+    const dP = (sc?.defile || '').trim();
+    const nomDe = (x) => s.nomsInvites[x.id] ?? x.nom;
+    const candidat = s.invite ? s.invites.find((x) => x.id === s.invite.id) : s.invites[0];
+    const sansInvite = !!mP && (mP.type === 'Duo' || mP.type === 'Invité') && !candidat;
+    const fluxDe = (x) => (x?.image ? this.fluxInvite(x.image) : null);
     const pareil =
+      JSON.stringify(mP) === JSON.stringify(s.montage) &&
+      dP === s.defile &&
       (prev === 'Écran'
         ? P === prev && !!ecrP && ['titre', 'texte', 'couleur'].every((k) => ecrP[k] === s.ecran[k])
         : prev === P && (prev === 'Caméra' || ici)) &&
@@ -1468,17 +1601,19 @@ export default class RegieLogique extends Component {
     const barres = (k, c) => this.jeux[k].refs.map((ref, i) => ({ ref, h: this.repos(i) + '%', c: k !== 1 && i % 5 === 2 ? blanc : c }));
     const debut = this.temps(T, 0),
       des = debut ? 'à partir de ' + this.duree(Math.floor(debut)) + ', ' : '';
-    const effet = pareil
-      ? 'Preview et antenne montrent la même chose.'
-      : prev === 'Écran'
-        ? 'Le public verra ton carton. La musique continue.'
-        : prev === 'Caméra'
-          ? 'Le public verra ta caméra. La musique continue.'
-          : ici
-            ? prev === 'Clip'
-              ? 'Le public verra le clip de ' + T.nom + '.'
-              : 'Le public gardera la musique, sans image.'
-            : T.nom + ' démarrera tout de suite, ' + des + (prev === 'Clip' ? 'avec son clip.' : 'sans image.');
+    const effet = sansInvite
+      ? 'Ton invité n’est pas encore là. Envoie-lui un lien depuis « Invités ».'
+      : pareil
+        ? 'Preview et antenne montrent la même chose.'
+        : prev === 'Écran'
+          ? 'Le public verra ton carton. La musique continue.'
+          : prev === 'Caméra'
+            ? 'Le public verra ta caméra. La musique continue.'
+            : ici
+              ? prev === 'Clip'
+                ? 'Le public verra le clip de ' + T.nom + '.'
+                : 'Le public gardera la musique, sans image.'
+              : T.nom + ' démarrera tout de suite, ' + des + (prev === 'Clip' ? 'avec son clip.' : 'sans image.');
     const cle = (x) =>
         x
           .normalize('NFD')
@@ -1551,9 +1686,16 @@ export default class RegieLogique extends Component {
           fond: t.fond,
           encre: t.encre,
           dessin: x.source !== 'Écran',
-          icone: { Caméra: 'M3 7h11v10H3zM14 11l7-4v10l-7-4', Clip: 'M4 5h16v14H4zM10 9l5 3-5 3z', Onde: 'M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4', Écran: '' }[
-            x.source
-          ],
+          icone:
+            x.source === 'Caméra' && x.montage
+              ? {
+                  Texte: 'M3 5h8v14H3zM14 7h7M14 11h7M14 15h5',
+                  Duo: 'M3 5h8v14H3zM13 5h8v14h-8zM7 13.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4M17 13.5a2 2 0 1 0 0-4a2 2 0 0 0 0 4',
+                  Invité: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0',
+                }[x.montage]
+              : { Caméra: 'M3 7h11v10H3zM14 11l7-4v10l-7-4', Clip: 'M4 5h16v14H4zM10 9l5 3-5 3z', Onde: 'M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4', Écran: '' }[
+                  x.source
+                ],
           titre: x.source === 'Écran' ? x.titre : '',
           etat: non
             ? 'Bientôt, avec ta caméra'
@@ -1561,7 +1703,9 @@ export default class RegieLogique extends Component {
               ? 'À l’antenne'
               : actif
                 ? 'Dans Preview'
-                : { Caméra: 'Caméra', Clip: 'Clip', Onde: 'Onde', Écran: 'Carton' }[x.source],
+                : x.montage
+                  ? { Texte: 'Caméra et texte', Duo: 'Deux caméras', Invité: 'Invité' }[x.montage]
+                  : { Caméra: 'Caméra', Clip: 'Clip', Onde: 'Onde', Écran: 'Carton' }[x.source],
           etatC: antenne ? '#FCC817' : '#D6D7E0',
           aide: 'Préparer la scène ' + (x.nom || 'sans nom') + (antenne ? ', à l’antenne' : ''),
           choisir: () => {
@@ -1574,7 +1718,20 @@ export default class RegieLogique extends Component {
         if (s.scenes.length >= 24) return set({ sEdit: false });
         // Elle part de ce qui est dans Preview.
         const id = 's' + Date.now().toString(36),
-          x = sc ? { ...sc } : { source: prev, titre: '', texte: '', couleur: 'Jaune', bande: s.bs, logo: s.logo, mention: s.mention };
+          x = sc
+            ? { ...sc }
+            : {
+                source: prev,
+                montage: null,
+                cadre: 'Aucun',
+                defile: '',
+                titre: '',
+                texte: '',
+                couleur: 'Jaune',
+                bande: s.bs,
+                logo: s.logo,
+                mention: s.mention,
+              };
         set({ scenes: [...s.scenes, { ...x, id, nom: 'Scène ' + (s.scenes.length + 1) }], scene: id, prev: x.source, sEdit: true });
       },
       sAModif: !!sc && !s.sEdit,
@@ -1589,13 +1746,90 @@ export default class RegieLogique extends Component {
       sTexte: sc ? sc.texte : '',
       sEcrireTexte: (e) => majS({ texte: e.target.value }),
       sEcranOui: !!sc && sc.source === 'Écran',
+      sTexteOui: !!sc && (sc.source === 'Écran' || (sc.source === 'Caméra' && sc.montage === 'Texte')),
+      sDuoOui: !!sc && sc.source === 'Caméra' && sc.montage === 'Duo',
+      sCouleurOui: !!sc && (sc.source === 'Écran' || (sc.source === 'Caméra' && (sc.montage === 'Texte' || (sc.cadre && sc.cadre !== 'Aucun')))),
+      sCadres: ['Aucun', 'Jaune', 'Blanc', 'Rouge'].map((n) => puce(n, !!sc && (sc.cadre || 'Aucun') === n, () => majS({ cadre: n }))),
+      sDefile: sc?.defile || '',
+      sEcrireDefile: (e) => majS({ defile: e.target.value }),
+      sMonNom: monNom,
+      sEcrireMonNom: (e) => set({ listeB: s.listeB.map((b) => (b.id === 'animateur' ? { ...b, haut: e.target.value } : b)) }),
+      pMontage: mP,
+      pDefileT: dP,
+      pBandeO: prev === 'Caméra' ? bP : null,
+      aMontage: s.montage,
+      aDefileT: s.defile,
+      aBandeO: P === 'Caméra' ? s.bAnt : null,
+      fInvite: fluxDe(candidat),
+      aFInvite: s.invite ? fluxDe(candidat) : null,
+      nInvite: candidat ? nomDe(candidat) : 'Invité',
+      aNInvite: s.invite?.nom || 'Invité',
+      // ---- Invités
+      coulisses: s.coulisses,
+      ouvrirCoulisses: () => set({ coulisses: true, invitation: s.invitation || lienNeuf() }),
+      fermerCoulisses: () => {
+        s.invites.forEach((x) => this.sortirInvite(x.id));
+        const deux = s.montage && ['Duo', 'Invité'].includes(s.montage.type);
+        set({ coulisses: false, invite: null, ...(deux ? { montage: null, sAnt: null } : {}) });
+      },
+      nouveauLien: () => set({ invitation: lienNeuf(), copie: false }),
+      lienInvite: location.origin + '/fr/radio-invite?code=' + s.invitation,
+      partagerNom: s.copie ? 'Lien copié' : navigator.share && s.tel ? 'Envoyer le lien' : 'Copier le lien',
+      partager: async () => {
+        const url = location.origin + '/fr/radio-invite?code=' + s.invitation;
+        try {
+          if (navigator.share && s.tel) return await navigator.share({ title: 'AFOLUKU Radio', text: 'Rejoins-moi en vidéo sur AFOLUKU Radio', url });
+          await navigator.clipboard.writeText(url);
+          this.setState({ copie: true });
+          setTimeout(() => this.setState({ copie: false }), 3000);
+        } catch {
+          /* Partage annulé, ou copie refusée : le lien reste affiché à côté. */
+        }
+      },
+      aparte: s.aparte,
+      aparteBascule: () => set({ aparte: !s.aparte }),
+      invitesAttente: s.relais === 'pret' ? 'Personne pour l’instant. Envoie le lien, ton invité apparaîtra ici.' : 'Ouverture des coulisses…',
+      invites: s.invites.map((x) => {
+        const antenne = s.invite?.id === x.id,
+          deux = s.montage && ['Duo', 'Invité'].includes(s.montage.type);
+        return {
+          id: x.id,
+          nom: nomDe(x),
+          son: x.son,
+          muet: x.muet,
+          flux: fluxDe(x),
+          antenne,
+          micro: antenne && s.invite.micro,
+          volume: antenne ? s.invite.volume : 100,
+          ecoute: s.ecouteInv === x.id,
+          entendu: antenne ? s.invite.micro : !s.direct || s.ecouteInv === x.id,
+          renommer: (e) =>
+            set({ nomsInvites: { ...s.nomsInvites, [x.id]: e.target.value }, ...(antenne ? { invite: { ...s.invite, nom: e.target.value } } : {}) }),
+          basculer: () =>
+            antenne
+              ? set({ invite: null, ...(deux ? { montage: null, sAnt: null } : {}) })
+              : set({ direct: true, invite: { id: x.id, nom: nomDe(x), micro: true, volume: 100 } }),
+          couper: () => set({ invite: { ...s.invite, micro: !s.invite.micro } }),
+          regler: (e) => set({ invite: { ...s.invite, volume: +e.target.value } }),
+          ecouter: () => set({ ecouteInv: s.ecouteInv === x.id ? null : x.id }),
+          sortir: () => this.sortirInvite(x.id),
+        };
+      }),
       sCameraOui: !!sc && sc.source === 'Caméra',
       sImageOui: !!sc && sc.source !== 'Onde',
-      sImages: ['Caméra', 'Clip', 'Onde', 'Écran'].map((n) =>
+      sImages: [
+        ['Caméra', 'Caméra', null],
+        ['Caméra et texte', 'Caméra', 'Texte'],
+        ['Deux caméras', 'Caméra', 'Duo'],
+        ['Invité seul', 'Caméra', 'Invité'],
+        ['Clip', 'Clip', null],
+        ['Onde', 'Onde', null],
+        ['Carton', 'Écran', null],
+      ].map(([nom, n, montage]) =>
         puce(
-          n === 'Écran' ? 'Carton' : n,
-          !!sc && sc.source === n,
-          () => majS({ source: n, ...(n === 'Écran' && !sc.titre ? { titre: 'AFOLUKU Radio' } : {}) }, { prev: n }),
+          nom,
+          !!sc && sc.source === n && (sc.montage || null) === montage,
+          () => majS({ source: n, montage, ...((n === 'Écran' || montage === 'Texte') && !sc.titre ? { titre: 'AFOLUKU Radio' } : {}) }, { prev: n }),
           n === 'Caméra' && !CAMERA,
         ),
       ),
@@ -1747,28 +1981,41 @@ export default class RegieLogique extends Component {
             ? 'Ta caméra'
             : (prev === 'Clip' ? 'Clip de ' : 'Son de ') + T.nom + (ici ? '' : ', pas encore lancé'),
       pareil,
-      passerNom: pareil ? 'Déjà à l’antenne' : 'Passer à l’antenne',
-      passerFond: pareil ? '#3A3B48' : rouge,
+      passerNom: pareil
+        ? 'Déjà à l’antenne'
+        : sansInvite
+          ? 'Invite quelqu’un d’abord'
+          : sc && sc.id === s.sAnt && P === sc.source
+            ? 'Mettre à jour à l’antenne'
+            : 'Passer à l’antenne',
+      passerFond: pareil || sansInvite ? '#3A3B48' : rouge,
       passerTexte: blanc,
       passerAide: pareil ? 'Déjà à l’antenne' : 'Passer à l’antenne. ' + effet,
       effet,
       passer: () => {
-        if (pareil) return;
+        if (pareil || sansInvite) return;
         this.finEcoute();
         const sansTitre = prev === 'Caméra' || prev === 'Écran';
         if (!sansTitre && !ici) this.jouer(T.id, T.bib && { ...T, id: crypto.randomUUID(), bib: false });
         // Preview reprend ce qui était à l'antenne, avec sa scène.
         const avant = s.scenes.find((x) => x.id === s.sAnt && x.source === P);
+        // Scène en cours de modification : elle reste ouverte, prête à être changée pendant le direct.
+        const garder = !!sc && (s.sEdit || sc.id === s.sAnt);
         this.setState({
-          prev: P === 'Écran' && !avant ? 'Clip' : P,
-          scene: avant ? avant.id : null,
+          prev: garder ? prev : P === 'Écran' && !avant ? 'Clip' : P,
+          scene: garder ? sc.id : avant ? avant.id : null,
           sAnt: sc ? sc.id : null,
-          sEdit: false,
+          sEdit: garder && s.sEdit,
           edit: null,
           pre: null,
           posPre: null,
           m: s.m + 1,
           ecran: ecrP,
+          montage: mP,
+          defile: dP,
+          ...(mP && (mP.type === 'Duo' || mP.type === 'Invité') && !s.invite
+            ? { invite: { id: candidat.id, nom: nomDe(candidat), micro: true, volume: 100 } }
+            : {}),
           ...(sc ? { logo: sc.logo, mention: sc.mention } : {}),
           ...(prev === 'Caméra'
             ? { camera: true, video: true, direct: true, bAnt: bP }
@@ -2231,6 +2478,7 @@ export default class RegieLogique extends Component {
       })),
       vA: s.vue === 'Antenne',
       vS: s.vue === 'Scènes',
+      vI: s.vue === 'Invités',
       vM: s.vue === 'Musique',
       vP: false,
       vE: s.vue === 'Émissions',
