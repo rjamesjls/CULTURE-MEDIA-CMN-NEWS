@@ -162,3 +162,4 @@ body:has(.antenne) { padding-bottom: 0; background: #030304; }
 .casque { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 4px 0; font-size: 14px; line-height: 1.35; cursor: pointer; }
 .casque input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #fcc817; }
 .casque b { display: block; font-size: 16px; font-weight: 600; }
+.casque input.casque-volume { flex: 1; min-width: 0; width: auto; height: 44px; }

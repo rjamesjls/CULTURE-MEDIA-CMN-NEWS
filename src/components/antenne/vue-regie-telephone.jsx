@@ -1258,9 +1258,26 @@ export default function VueRegieTelephone({ v }) {
                     <input type="checkbox" checked={v.casque} onChange={v.casqueBascule} />
                     <span>
                       <b>J’ai un casque</b>
-                      Sans casque, le retour se coupe quand tu parles, pour éviter l’écho.
+                      Coche pour t’entendre parler sur la musique. Sans casque, tout se coupe quand tu parles, pour éviter l’écho.
                     </span>
                   </label>
+                  {v.casque && (
+                    <label className="casque">
+                      <span style={{ flex: '0 1 120px' }}>
+                        <b>Ma voix</b>
+                      </span>
+                      <input
+                        className="casque-volume"
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={v.volMoi}
+                        onChange={v.reglerMoi}
+                        aria-label="Ma voix dans le casque"
+                      />
+                      <span style={{ flex: '0 0 50px', textAlign: 'right' }}>{v.volMoi ? v.volMoi + ' %' : 'Coupée'}</span>
+                    </label>
+                  )}
                 </div>
               </>
             )}

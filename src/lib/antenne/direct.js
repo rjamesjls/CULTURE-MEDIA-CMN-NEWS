@@ -67,6 +67,10 @@ export class Emission {
         this.mesure.fftSize = 1024;
         this.source.connect(this.gain).connect(this.sortie);
         this.gain.connect(this.mesure);
+        this.moi = this.ctx.createGain();
+        this.moi.gain.value = 0;
+        this.gain.connect(this.moi).connect(this.ctx.destination);
+        this.appliquerEcoute();
       }
       const acces = await api('/api/antenne/direct', 'POST', { action: 'parler', appareil });
       const { Room, RoomEvent, Track, DisconnectReason } = await import('livekit-client');
@@ -112,6 +116,7 @@ export class Emission {
     this.parle = oui;
     if (oui) void this.ctx?.resume();
     this.appliquerVoix();
+    this.appliquerEcoute();
   }
   appliquerVoix() {
     this.file(async () => {
@@ -148,6 +153,15 @@ export class Emission {
     return Math.max(0, Math.min(1, (db + 55) / 45));
   };
 
+  // Sa propre voix dans le casque, seulement micro ouvert. Sans casque ce serait un larsen : volume 0.
+  entendre(volume) {
+    this.volumeMoi = volume;
+    this.appliquerEcoute();
+  }
+  appliquerEcoute() {
+    this.moi?.gain.setTargetAtTime(this.parle ? this.volumeMoi || 0 : 0, this.ctx.currentTime, 0.02);
+  }
+
   // Prévient le public qu'il y a du nouveau : il n'attend pas sa prochaine lecture.
   prevenir() {
     this.salle?.localParticipant.publishData(new Uint8Array([1]), { reliable: true }).catch(() => {});
@@ -171,6 +185,8 @@ export class Emission {
     this.micro?.getTracks().forEach((t) => t.stop());
     this.source?.disconnect();
     this.gain?.disconnect();
+    this.moi?.disconnect();
+    this.moi = null;
     this.micro = this.source = this.gain = this.sortie = this.mesure = null;
     void this.ctx?.close();
     this.ctx = null;
