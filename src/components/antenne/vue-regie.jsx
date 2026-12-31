@@ -386,6 +386,26 @@ export default function VueRegie({ v }) {
             >
               Musique
             </Link>
+            <Link
+              href="/admin/regie/voix"
+              target="_blank"
+              style={{
+                boxSizing: 'border-box',
+                minHeight: '50px',
+                padding: '0 26px',
+                borderRadius: '30px',
+                background: '#FFFFFF',
+                color: '#030304',
+                display: 'flex',
+                alignItems: 'center',
+                textDecoration: 'none',
+                fontFamily: 'Montserrat, sans-serif',
+                fontWeight: '800',
+                fontSize: '18px',
+              }}
+            >
+              Voix off
+            </Link>
             <button
               onClick={v.mBascule}
               aria-pressed={v.monitor}

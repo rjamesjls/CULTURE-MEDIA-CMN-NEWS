@@ -2499,6 +2499,24 @@ export default function VueRegieTelephone({ v }) {
             >
               Importer ou ajouter un titre
             </Link>
+            <Link
+              href="/admin/regie/voix"
+              target="_blank"
+              style={{
+                marginTop: '14px',
+                minHeight: '52px',
+                borderRadius: '26px',
+                background: '#030304',
+                color: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textDecoration: 'none',
+                fontWeight: '600',
+              }}
+            >
+              Enregistrer une voix off
+            </Link>
           </main>
         </>
       )}

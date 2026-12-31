@@ -1,0 +1,81 @@
+/* Studio de voix off */
+.voix { min-height: 100dvh; }
+.voix button, .voix select, .voix input, .voix textarea { font: inherit; }
+.antenne.voix button { min-height: 46px; padding: 0 18px; border: 0; border-radius: 12px; background: #3a3b48; color: #fff; font-weight: 600; font-size: 15px; }
+.antenne.voix button:disabled { background: #1b1c25; color: #8c8fa6; }
+.antenne.voix .voix-fort { background: #fcc817; color: #030304; }
+.antenne.voix .voix-fort:disabled { background: #3a3b48; color: #a9abbd; }
+.voix h2 { margin: 22px 0 8px; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 19px; }
+.voix h2:first-child { margin-top: 0; }
+.voix p { margin: 0 0 10px; color: #d6d7e0; font-size: 15px; }
+.voix-tete { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px max(2.5vw, 16px); background: #fcc817; color: #030304; }
+.voix-tete h1 { margin: 6px 0; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 34px; line-height: 1.1; letter-spacing: -0.03em; }
+.antenne.voix .voix-tete button { background: #030304; color: #fff; border-radius: 24px; }
+.antenne.voix .voix-tete button:disabled { background: #b08a0c; color: #030304; }
+.voix-tete input { flex: 1 1 200px; min-width: 0; min-height: 46px; box-sizing: border-box; border: 2px solid transparent; border-bottom-color: #030304; background: transparent; color: #030304; font-family: Montserrat, sans-serif !important; font-weight: 800 !important; font-size: 21px !important; }
+.voix-corps { padding: 14px max(2.5vw, 16px) 50px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.voix-accueil { padding: 24px max(4vw, 16px); display: grid; gap: 14px; max-width: 760px; }
+.antenne.voix .voix-accueil > .voix-fort { min-height: 64px; font-size: 20px; }
+.voix-projet { display: flex; gap: 8px; }
+.antenne.voix .voix-projet button:first-child { flex: 1; min-width: 0; padding: 12px 16px; text-align: left; background: #1b1c25; }
+.voix-projet b, .voix-projet span { display: block; overflow-wrap: anywhere; }
+.voix-projet span { font-weight: 400; font-size: 14px; color: #d6d7e0; }
+.antenne.voix .voix-avis { margin: 0; padding: 10px 10px 10px 16px; border-radius: 12px; background: #fff; color: #030304; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.voix-piste { position: relative; }
+.onde-voix { display: block; width: 100%; height: clamp(170px, 30vh, 300px); border-radius: 16px; border: 3px solid #3a3b48; box-sizing: border-box; touch-action: pan-y; cursor: text; }
+.voix-vide { position: absolute; left: 16px; right: 16px; top: 60px; text-align: center; pointer-events: none; font-size: 18px !important; }
+.voix-prise { position: absolute; left: 0; right: 0; top: 0; height: clamp(170px, 30vh, 300px); box-sizing: border-box; border-radius: 16px; background: #1b1c25; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; text-align: center; }
+.voix-prise[data-rec='oui'] { background: #e30613; }
+.voix-prise b { font-family: Montserrat, sans-serif; font-weight: 900; font-size: clamp(28px, 7vw, 64px); line-height: 1; font-variant-numeric: tabular-nums; }
+.voix-niveau { width: min(440px, 80%); height: 16px; border-radius: 8px; background: #030304; overflow: hidden; }
+.voix-niveau i { display: block; height: 100%; width: var(--n, 0%); background: #fff; transition: width 0.08s linear; }
+.voix-niveau[data-etat='bon'] i { background: #fcc817; }
+.voix-niveau::after { display: block; }
+.voix-defile { display: block; width: 100%; height: 30px; margin: 4px 0 0; accent-color: #fcc817; }
+.voix-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.antenne.voix .voix-rec { min-height: 58px; padding: 0 24px; border-radius: 29px; background: #e30613; font-size: 18px; display: inline-flex; align-items: center; gap: 10px; }
+.antenne.voix .voix-rec[data-rec='oui'] { background: #fff; color: #030304; }
+.antenne.voix .voix-lire { min-height: 58px; padding: 0 24px; border-radius: 29px; background: #fcc817; color: #030304; font-size: 18px; }
+.antenne.voix .voix-lire:disabled { background: #3a3b48; color: #a9abbd; }
+.voix-temps { font-weight: 600; font-variant-numeric: tabular-nums; }
+.voix-loupe { display: inline-flex; gap: 4px; margin-left: auto; }
+.antenne.voix .voix-loupe button { width: 46px; padding: 0; font-size: 22px; }
+.voix-calcul { color: #fcc817; font-weight: 600; font-size: 15px; }
+.voix-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; align-items: start; }
+.voix-colonnes > section { box-sizing: border-box; min-width: 0; padding: 18px; border-radius: 20px; background: #1b1c25; }
+.voix-choix, .voix-outils, .voix-sortie { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.antenne.voix [aria-pressed='true'] { background: #fff; color: #030304; }
+.antenne.voix .voix-large { width: 100%; }
+.voix select, .voix textarea { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 12px; background: #fff; color: #030304; font-size: 16px; }
+.voix textarea { margin-bottom: 8px; resize: vertical; }
+.voix-import { display: grid; place-items: center; min-height: 46px; margin-top: 8px; border: 2px dashed #8c8fa6; border-radius: 12px; font-weight: 600; font-size: 15px; cursor: pointer; }
+.voix-import:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
+.voix-import input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.voix-prises { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.voix-prises li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: #2a2b36; }
+.voix-prises b { overflow-wrap: anywhere; }
+.voix-prises span { flex: 1; font-size: 14px; color: #d6d7e0; }
+.voix-ab { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 18px; border-radius: 16px; background: #030304; }
+.antenne.voix .voix-ab button { background: none; }
+.antenne.voix .voix-ab button[aria-pressed='true'] { background: #fcc817; }
+.voix-onglets { display: flex; gap: 4px; margin: 14px 0; overflow-x: auto; border-bottom: 2px solid #3a3b48; }
+.antenne.voix .voix-onglets button { flex: 1 0 auto; padding: 0 12px; background: none; border-radius: 10px 10px 0 0; }
+.antenne.voix .voix-onglets button[aria-selected='true'] { background: #fcc817; color: #030304; }
+.voix-curseur { display: block; margin-bottom: 12px; }
+.voix-curseur > span { display: flex; justify-content: space-between; gap: 12px; }
+.voix-curseur b, .voix-case b { font-weight: 600; }
+.voix-curseur output { font-weight: 600; font-variant-numeric: tabular-nums; }
+.voix-curseur input { display: block; width: 100%; height: 36px; margin: 0; accent-color: #fcc817; }
+.voix small { display: block; color: #d6d7e0; font-size: 14px; line-height: 1.35; }
+.voix-case { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.voix-case input { flex: none; width: 24px; height: 24px; margin: 1px 0 0; accent-color: #fcc817; }
+.voix-sortie { margin: 18px 0 0; }
+.voix-texte { padding: 22px; border-radius: 20px; background: #030304; border: 2px solid #3a3b48; font-size: clamp(24px, 3.4vw, 42px); line-height: 1.45; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.antenne-voile > .voix-envoi { box-sizing: border-box; width: min(460px, 100%); padding: 24px; border-radius: 20px; background: #fcc817; color: #030304; display: grid; gap: 12px; }
+.voix-envoi h2 { margin: 0; }
+.voix-envoi label { font-weight: 600; }
+.voix-envoi input { box-sizing: border-box; width: 100%; min-height: 48px; margin-top: 4px; padding: 0 12px; border: 0; border-radius: 12px; background: #fff; color: #030304; font-size: 16px; }
+.voix-envoi p { margin: 0; color: #030304; font-weight: 500; }
+.antenne.voix .voix-envoi button { margin: 0; background: #030304; color: #fff; }
+.antenne.voix .voix-envoi button[type='button'] { background: transparent; color: #030304; border: 2px solid #030304; }
+@media (max-width: 640px) { .voix-loupe { margin-left: 0; } .antenne.voix .voix-rec, .antenne.voix .voix-lire { flex: 1 1 100%; justify-content: center; } }

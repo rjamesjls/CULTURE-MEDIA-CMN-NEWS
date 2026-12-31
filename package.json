@@ -21,6 +21,7 @@
     "@google-analytics/data": "^6.1.0",
     "@google/generative-ai": "^0.24.1",
     "@imgly/background-removal": "^1.7.0",
+    "@shiguredo/rnnoise-wasm": "^2025.1.5",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.111.0",
     "acorn": "^8.18.0",
@@ -49,6 +50,7 @@
     "slugify": "^1.6.9",
     "stripe": "^22.4.0",
     "uuid": "^14.0.1",
+    "wasm-media-encoders": "^0.7.0",
     "youtube-dl-exec": "^3.1.12",
     "youtubei.js": "^17.2.0"
   },
