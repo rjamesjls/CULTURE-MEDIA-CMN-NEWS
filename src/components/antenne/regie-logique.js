@@ -1,0 +1,1734 @@
+// Logique de la régie : timeline, préécoute, coupes, transitions et enregistrement du programme.
+// L'affichage est dans vue-regie.jsx (ordinateur) et vue-regie-telephone.jsx.
+import { Component } from 'react';
+import { api } from '@/lib/afoluku-radio/audio';
+import { analyzeWaveform, fileMime } from '@/lib/afoluku-radio/track-media';
+import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
+import { programmeVide, situer } from '@/lib/antenne/programme';
+import { Lecteur } from '@/lib/antenne/lecteur';
+
+// Ce qui reste à brancher. Tant que c'est faux, les commandes n'apparaissent pas dans la régie.
+export const PRET = { voix: false, camera: false, enregistrement: false, messages: false, reseaux: false };
+
+const RIEN = {
+  id: 'vide',
+  vide: true,
+  nom: 'Rien à l’antenne',
+  artiste: '',
+  info: 'Ajoute un son avec le bouton plus',
+  sec: 1,
+  total: 1,
+  video: false,
+  coupes: [],
+  bips: [],
+};
+// Changements à transmettre au public, et réglages personnels à retrouver au prochain passage.
+const DIFFUSE = ['cours', 'file', 'lecture', 'pos', 'boucle', 'alea', 'trDef', 'camera', 'video', 'direct', 'parle', 'bAnt', 'logo', 'mention', 'volBip', 'v'];
+const MEMO = ['listeB', 'bs', 'volPre', 'volDir'];
+const ONGLETS = {
+  Antenne: 'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3',
+  Musique: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0',
+};
+
+const adresse = (id) => '/api/afoluku-radio/audio/' + id;
+const jinglesDe = (biblio) =>
+  biblio.filter((m) => m.sorte === 'jingle').map((m) => ({ id: m.id, nom: m.nom, total: m.total, sec: Math.max(1, Math.round(m.total)), url: adresse(m.id) }));
+const hauteur = (t, x) => {
+  const o = t?.ondes || [];
+  return Math.round(o.length ? 10 + 90 * o[Math.min(o.length - 1, Math.floor(x * o.length))] : 40) + '%';
+};
+
+function numeroAppareil() {
+  try {
+    const garde = sessionStorage.getItem('antenne-appareil') || crypto.randomUUID();
+    sessionStorage.setItem('antenne-appareil', garde);
+    return garde;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+function dureeFichier(f) {
+  return new Promise((oui, non) => {
+    const url = URL.createObjectURL(f),
+      v = document.createElement('video');
+    const finir = (suite) => {
+      URL.revokeObjectURL(url);
+      suite();
+    };
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => finir(() => (Number.isFinite(v.duration) && v.duration > 0 ? oui(v.duration) : non(new Error('durée illisible.'))));
+    v.onerror = () => finir(() => non(new Error('ce fichier ne se lit pas.')));
+    v.src = url;
+  });
+}
+
+export default class RegieLogique extends Component {
+  state = {
+    pret: false,
+    panne: '',
+    occupee: false,
+    avis: '',
+    envoi: '',
+    tel: false,
+    vue: 'Musique',
+    reg: false,
+    regB: false,
+    monitor: false,
+    direct: false,
+    camera: false,
+    video: true,
+    parle: false,
+    v: [100, 100, 100],
+    lecture: false,
+    pos: 0,
+    boucle: 1,
+    alea: false,
+    ordre: [],
+    passes: [],
+    jr: null,
+    cours: RIEN,
+    file: [],
+    trDef: { type: 'Fondu', sec: 3 },
+    trOuv: null,
+    trLit: false,
+    trFait: false,
+    trVide: false,
+    jingles: [],
+    biblio: [],
+    edit: null,
+    tete: null,
+    volBip: 25,
+    drag: null,
+    trim: null,
+    alerte: false,
+    supprime: null,
+    ajout: false,
+    cherche: '',
+    ajoutes: {},
+    note: '',
+    prev: 'Clip',
+    pre: null,
+    posPre: null,
+    volPre: 70,
+    volDir: 15,
+    dep: null,
+    logo: true,
+    mention: 'Direct',
+    bs: null,
+    bAnt: null,
+    m: 1,
+    listeB: [
+      { id: 'animateur', nom: 'Animateur', haut: 'RJ', bas: 'Animateur, AFOLUKU Radio' },
+      { id: 'titre', nom: 'Émission', haut: '', bas: '' },
+      { id: 'invite', nom: 'Invité', haut: '', bas: '' },
+      { id: 'defile', nom: 'Texte défilant', haut: 'INFO', bas: '' },
+    ],
+  };
+
+  duree(n) {
+    const d = (x) => String(x).padStart(2, '0');
+    return (n >= 3600 ? Math.floor(n / 3600) + ':' : '') + d(Math.floor(n / 60) % 60) + ':' + d(n % 60);
+  }
+  repos(i) {
+    return 14 + 16 * Math.abs(Math.sin(i * 1.7 + 0.6));
+  }
+  prepBarres() {
+    if (this.jeux) return;
+    const jeu = (n) => {
+      const j = { n, els: [], h: [] };
+      j.refs = Array.from({ length: n }, (_, i) => (e) => {
+        j.els[i] = e;
+        if (e && j.h[i]) e.style.height = j.h[i].toFixed(1) + '%';
+      });
+      return j;
+    };
+    this.jeux = [jeu(28), jeu(9), jeu(24), jeu(24)];
+    this.videos = [];
+    this.refVideo = [0, 1].map((i) => (e) => {
+      this.videos[i] = e;
+      if (e) e.muted = true;
+    });
+  }
+  spectre(x, t) {
+    const p = t / 0.15,
+      q = Math.floor(p),
+      m = Math.floor(q / 16) % 4;
+    const env = (l, d) => {
+      for (let k = 0; k < 16; k++) if (l.includes((((q - k) % 16) + 16) % 16)) return Math.exp((-(p - q + k) * 0.15) / d);
+      return 0;
+    };
+    const g = (c, l) => Math.exp(-Math.pow((x - c) / l, 2));
+    return Math.min(
+      1,
+      env([0, 6, 10], 0.16) * g(0.03, 0.14) +
+        0.75 * env([0, 3, 6, 11, 14], 0.2) * g(0.2, 0.1) +
+        0.8 * env([0, 3, 7, 10, 13], 0.16) * g(0.36 + 0.05 * ((q + m) % 5), 0.09) +
+        0.75 * env([4, 12], 0.14) * g(0.68, 0.18) +
+        0.6 * env([0, 2, 4, 6, 8, 10, 12, 14], 0.06) * g(0.94, 0.12) +
+        0.1 +
+        0.05 * Math.sin(x * 40 + t * 5),
+    );
+  }
+  temps(t, pos) {
+    let r = pos;
+    for (const g of this.gardes(t.total || t.sec, t.coupes || [])) {
+      if (r < g.b - g.a) return g.a + r;
+      r -= g.b - g.a;
+    }
+    return t.total || t.sec;
+  }
+  dessiner() {
+    this.image = requestAnimationFrame(() => this.dessiner());
+    const s = this.state,
+      on = s.lecture && !s.cours.vide,
+      t = performance.now() / 1000,
+      T = this.titrePre(),
+      arret = this.arretPre(),
+      ici = T.id === s.cours.id,
+      casque = s.tete !== null,
+      onP = casque || (ici && on && arret === null);
+    if (!this.calme && this.jeux)
+      for (const j of this.jeux) {
+        const vrai = j !== this.jeux[2] && on ? this.lecteur?.spectre(j.n) : null;
+        for (let i = 0; i < j.n; i++) {
+          const but = (j === this.jeux[2] ? onP : on) ? 8 + 92 * (vrai ? vrai[i] : this.spectre(i / (j.n - 1), t)) : this.repos(i),
+            h = j.h[i] === undefined ? this.repos(i) : j.h[i],
+            v = h + (but - h) * (but > h ? 0.55 : 0.16);
+          j.h[i] = v;
+          if (j.els[i] && Math.abs(v - h) > 0.05) j.els[i].style.height = v.toFixed(1) + '%';
+        }
+      }
+    [
+      [this.videos?.[0], this.lieuPre(), onP],
+      [this.videos?.[1], this.temps(s.cours, s.pos), on],
+    ].forEach(([e, x, marche]) => {
+      if (!e || !e.currentSrc) return;
+      if (e.readyState && !e.seeking && Math.abs(e.currentTime - x) > (marche ? 1.6 : 0.3)) e.currentTime = x;
+      if (marche && e.paused) e.play()?.catch(() => {});
+      else if (!marche && !e.paused) e.pause();
+    });
+    if (this.lecteur) {
+      this.lecteur.baisse = casque || s.trLit ? s.volDir / 100 : 1;
+    }
+  }
+  componentDidMount() {
+    this.calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.appareil = numeroAppareil();
+    this.largeur = matchMedia('(max-width: 760px)');
+    this.surLargeur = () => this.setState({ tel: this.largeur.matches });
+    this.largeur.addEventListener('change', this.surLargeur);
+    this.surLargeur();
+    this.lecteur = new Lecteur({ programme: () => this.versProgramme(), maintenant: this.maintenant });
+    this.dessiner();
+    this.charger();
+    this.tic = setInterval(() => this.horloge(), 250);
+    this.vie = setInterval(() => this.signeDeVie(), 10000);
+    this.avantDepart = (e) => {
+      if (this.aPublier) e.preventDefault();
+    };
+    addEventListener('beforeunload', this.avantDepart);
+  }
+  maintenant = () => Date.now() + this.decalage;
+  decalage = 0;
+  debut = 0;
+  pause = 0;
+  revision = 0;
+
+  // L'état change tout de suite ; ce qui concerne le public est ensuite envoyé au serveur.
+  setState(x) {
+    const avant = this.state,
+      p = typeof x === 'function' ? x(avant) : x;
+    if (!p) return;
+    // eslint-disable-next-line react/no-direct-mutation-state -- plusieurs changements s'enchaînent dans le même geste : chacun doit voir le précédent.
+    this.state = { ...avant, ...p };
+    super.setState(this.state);
+    if (this.interne || !this.state.pret) return;
+    const change = (k) => k in p && p[k] !== avant[k];
+    const heure = this.maintenant();
+    if (change('lecture')) {
+      if (this.state.lecture) {
+        this.debut = this.debut && this.pause ? this.debut + heure - this.pause : heure - this.state.pos * 1000;
+        this.pause = 0;
+      } else this.pause = heure;
+    }
+    if ('pos' in p && (p.pos !== avant.pos || this.state.cours.id !== avant.cours.id || ('jr' in p && avant.jr))) {
+      // Musique arrêtée : elle attend à cet endroit, elle ne démarre pas toute seule.
+      if (!this.state.lecture) this.pause = this.pause || heure;
+      this.debut = (this.pause || heure) - this.state.pos * 1000;
+    }
+    if (DIFFUSE.some(change) || MEMO.some(change)) this.publier();
+  }
+  enInterne(travail) {
+    const avant = this.interne;
+    this.interne = true;
+    try {
+      travail();
+    } finally {
+      this.interne = avant;
+    }
+  }
+
+  versProgramme() {
+    const s = this.state,
+      titres = [s.cours, ...s.file].filter((t) => !t.vide);
+    return {
+      ...programmeVide(),
+      titres: titres.map((t) => ({
+        uid: t.id,
+        id: t.media,
+        mime: t.mime,
+        total: t.total,
+        coupes: t.coupes || [],
+        bips: t.bips || [],
+        tr: t.tr,
+        garder: t.sel !== false,
+        tours: t.tours || 0,
+      })),
+      debut: s.cours.vide ? 0 : Math.round(this.debut),
+      pause: s.lecture ? 0 : Math.round(this.pause),
+      boucle: s.boucle,
+      melange: s.alea,
+      trDef: s.trDef,
+      jingles: s.jingles.map((j) => ({ id: j.id, nom: j.nom, total: j.total })),
+      musique: s.v[1],
+      volBip: s.volBip,
+      direct: s.direct,
+      camera: s.camera,
+      video: s.video,
+      parle: s.parle,
+      bande: s.bAnt,
+      logo: s.logo,
+      mention: s.mention,
+    };
+  }
+
+  titreDe(m, plus = {}) {
+    const t = {
+      id: plus.uid || crypto.randomUUID(),
+      media: m.id,
+      nom: m.nom,
+      artiste: m.artiste,
+      mime: m.mime,
+      total: m.total,
+      ondes: m.ondes,
+      url: adresse(m.id),
+      video: m.mime.startsWith('video/'),
+      coupes: plus.coupes || [],
+      bips: plus.bips || [],
+      tr: plus.tr,
+      sel: plus.garder !== false,
+      tours: plus.tours || 0,
+    };
+    t.sec = Math.max(1, Math.round(this.gardes(t.total, t.coupes).reduce((n, g) => n + g.b - g.a, 0)));
+    t.info = (m.artiste ? m.artiste + ', ' : '') + this.format(t.sec);
+    return t;
+  }
+
+  async charger(silencieux) {
+    const depart = Date.now();
+    try {
+      const d = await api('/api/antenne/regie?appareil=' + this.appareil);
+      this.decalage = d.maintenant - (depart + Date.now()) / 2;
+      this.revision = d.revision;
+      const par = new Map(d.bibliotheque.map((m) => [m.id, m])),
+        prog = d.programme;
+      const titres = prog.titres.filter((t) => par.has(t.id)).map((t) => this.titreDe(par.get(t.id), t));
+      this.debut = prog.debut;
+      this.pause = prog.pause;
+      const { listeB, bs, volPre, volDir } = d.reglages;
+      this.enInterne(() =>
+        this.setState({
+          pret: true,
+          panne: '',
+          occupee: d.occupee,
+          biblio: d.bibliotheque,
+          jingles: jinglesDe(d.bibliotheque),
+          cours: titres[0] || RIEN,
+          file: titres.slice(1),
+          lecture: !!titres.length && !!prog.debut && !prog.pause,
+          pos: 0,
+          jr: null,
+          boucle: prog.boucle,
+          alea: prog.melange,
+          trDef: prog.trDef,
+          v: [100, prog.musique, 100],
+          volBip: prog.volBip,
+          direct: prog.direct,
+          camera: prog.camera,
+          video: prog.video,
+          bAnt: prog.bande,
+          logo: prog.logo,
+          mention: prog.mention,
+          ...(silencieux ? { edit: null, pre: null, trOuv: null } : {}),
+          ...(listeB ? { listeB } : {}),
+          ...(bs !== undefined ? { bs } : {}),
+          ...(volPre !== undefined ? { volPre } : {}),
+          ...(volDir !== undefined ? { volDir } : {}),
+        }),
+      );
+      this.horloge();
+      if (!d.occupee) this.signeDeVie();
+    } catch (e) {
+      this.setState({ panne: e.message || 'La régie ne répond pas.' });
+    }
+  }
+
+  // Attend la fin d'un glissement, regroupe les petits changements, puis envoie.
+  publier() {
+    if (this.state.occupee) return;
+    this.aPublier = true;
+    clearTimeout(this.minuteur);
+    this.minuteur = setTimeout(() => this.envoyer(), 350);
+  }
+  async envoyer() {
+    if (this.enCours || this.state.trim || this.state.drag) {
+      this.minuteur = setTimeout(() => this.envoyer(), 200);
+      return;
+    }
+    this.enCours = true;
+    this.aPublier = false;
+    const s = this.state;
+    try {
+      const r = await fetch('/api/antenne/regie', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'enregistrer',
+          appareil: this.appareil,
+          revision: this.revision,
+          programme: this.versProgramme(),
+          reglages: { listeB: s.listeB, bs: s.bs, volPre: s.volPre, volDir: s.volDir },
+        }),
+      });
+      const d = await r.json();
+      if (r.ok) {
+        this.revision = d.revision;
+        if (s.avis) this.setState({ avis: '' });
+      } else if (r.status === 423) this.setState({ occupee: true });
+      else if (r.status === 409) {
+        await this.charger(true);
+        this.setState({ avis: 'Le programme avait changé ailleurs : la régie a été remise à jour. Refais ta dernière action.' });
+      } else this.setState({ avis: d.error || 'Ton changement n’a pas été enregistré.' });
+    } catch {
+      this.setState({ avis: 'Connexion perdue. Je réessaie, garde cette page ouverte.' });
+      this.aPublier = true;
+      clearTimeout(this.minuteur);
+      this.minuteur = setTimeout(() => this.envoyer(), 3000);
+    } finally {
+      this.enCours = false;
+    }
+  }
+  async signeDeVie(prendre) {
+    if (!this.state.pret) return;
+    try {
+      const d = await api('/api/antenne/regie', 'POST', { action: 'presence', appareil: this.appareil, prendre: !!prendre });
+      if (prendre) return this.charger(true);
+      if (d.occupee !== this.state.occupee) this.setState({ occupee: d.occupee });
+      if (d.revision > this.revision && !this.aPublier && !this.enCours) this.charger(true);
+    } catch {
+      /* L'envoi suivant signalera la panne. */
+    }
+  }
+
+  // Suit la musique : même calcul que chez les auditeurs.
+  horloge() {
+    const s = this.state;
+    if (!s.pret || s.cours.vide || !this.debut || s.trim) return;
+    const ici = situer(this.versProgramme(), this.maintenant());
+    this.enInterne(() => {
+      if (!ici) {
+        this.debut = 0;
+        this.pause = 0;
+        return this.setState({ lecture: false, pos: 0, jr: null });
+      }
+      const [un] = ici.titres,
+        jr = ici.jingle ? { nom: ici.jingle.nom, reste: Math.ceil(ici.jingle.total - ici.jingle.pos) } : null,
+        pos = Math.floor(ici.pos);
+      if (un.uid !== s.cours.id || un.tours !== (s.cours.tours || 0)) {
+        const par = new Map([s.cours, ...s.file].map((t) => [t.id, t])),
+          liste = ici.titres.map((t) => ({ ...par.get(t.uid), tours: t.tours }));
+        this.debut = ici.debut;
+        return this.setState({ cours: liste[0], file: liste.slice(1), passes: [...s.passes, s.cours].slice(-20), pos, jr });
+      }
+      if (ici.debut !== this.debut && s.boucle === 2) this.debut = ici.debut;
+      if (pos !== s.pos || jr?.reste !== s.jr?.reste) this.setState({ pos, jr });
+    });
+  }
+  trDe(t) {
+    return (t && t.tr) || this.state.trDef;
+  }
+  jingleDe(x) {
+    return this.state.jingles.find((j) => j.id === x.id) || null;
+  }
+  fonduDe(t) {
+    const x = this.trDe(t);
+    return x.type === 'Fondu' ? Math.min(x.sec, Math.floor(t.sec / 3)) : 0;
+  }
+  ecart(t) {
+    const x = this.trDe(t);
+    return x.type === 'Jingle' ? this.jingleDe(x)?.sec || 0 : -this.fonduDe(t);
+  }
+  trPoser(x) {
+    this.finTr();
+    const s = this.state,
+      id = s.trOuv,
+      m = (t) => (t.id === id ? { ...t, tr: x } : t);
+    this.setState({ cours: m(s.cours), file: s.file.map(m), trFait: false, trVide: false });
+  }
+  finTr() {
+    clearInterval(this.trTic);
+    this.trTic = 0;
+    (this.trSons || []).forEach((a) => {
+      a.pause();
+      a.removeAttribute('src');
+    });
+    this.trSons = [];
+    if (this.state.trLit) this.setState({ trLit: false });
+  }
+  // Fait entendre la fin du premier titre, la transition, puis le début du suivant.
+  ecouterTr(A, B) {
+    if (this.trTic) return this.finTr();
+    this.finEcoute();
+    const x = this.trDe(A),
+      f = this.fonduDe(A),
+      j = x.type === 'Jingle' ? this.jingleDe(x) : null,
+      av = 4,
+      debB = av + (j ? j.total : 0),
+      fin = debB + f + 4;
+    const finA = this.gardes(A.total, A.coupes || []).pop().b,
+      borne = (n) => Math.max(0, Math.min(1, n));
+    const plan = [
+      { url: A.url, de: Math.max(0, finA - av - f), d0: 0, d1: av + f, env: (q) => (f ? borne(1 - (q - av) / f) : 1) },
+      { url: B.url, de: this.temps(B, 0), d0: debB, d1: fin, env: (q) => (f ? borne((q - av) / f) : 1) },
+      ...(j ? [{ url: j.url, de: 0, d0: av, d1: debB, env: () => 1 }] : []),
+    ];
+    this.trSons = plan.map((k) => {
+      k.a = new Audio(k.url);
+      k.a.preload = 'auto';
+      k.a.currentTime = k.de;
+      k.a.muted = true;
+      k.a
+        .play()
+        ?.then(() => {
+          if (!k.parti) k.a.pause();
+        })
+        .catch(() => {});
+      return k.a;
+    });
+    this.setState({ trLit: true });
+    // On attend que les fichiers soient prêts pour que la transition soit fidèle.
+    let t0 = 0;
+    const demande = Date.now();
+    this.trTic = setInterval(() => {
+      if (!t0) {
+        if (plan.every((k) => k.a.readyState >= 3) || Date.now() - demande > 6000) t0 = Date.now();
+        else return;
+      }
+      const q = (Date.now() - t0) / 1000;
+      if (q >= fin) return this.finTr();
+      for (const k of plan) {
+        if (q >= k.d0 && q < k.d1) {
+          k.a.volume = borne((this.state.volPre / 100) * k.env(q));
+          if (!k.parti) {
+            k.parti = true;
+            k.a.muted = false;
+            k.a.currentTime = k.de;
+            k.a.play()?.catch(() => {});
+          }
+        } else if (k.parti) k.a.pause();
+      }
+    }, 50);
+  }
+  avancer(seul) {
+    const s = this.state;
+    if (!s.cours || (seul && s.boucle === 2)) return this.setState({ pos: 0 });
+    const f = s.file.slice();
+    if (s.boucle === 1 && s.cours.sel !== false) f.splice(s.alea && f.length > 1 ? 1 + Math.floor(Math.random() * f.length) : f.length, 0, s.cours);
+    if (!f.length) return this.setState({ pos: 0, lecture: false });
+    this.setState({ cours: f[0], file: f.slice(1), passes: [...s.passes, s.cours].slice(-20), pos: 0, jr: null });
+  }
+  format(n) {
+    return n >= 60 ? Math.floor(n / 60) + ' min ' + String(n % 60).padStart(2, '0') : n + ' s';
+  }
+  maj(id, x) {
+    const s = this.state,
+      m = (t) => (t.id === id ? { ...t, ...x, info: t.info.replace(/, (\d+ min \d+|\d+ s|Ajouté.*)$/, '') + ', ' + this.format(x.sec) } : t);
+    const cours = m(s.cours);
+    this.setState({ cours, file: s.file.map(m), pos: Math.min(s.pos, cours.sec - 1) });
+  }
+  fusion(cs) {
+    const r = [];
+    cs.slice()
+      .sort((x, y) => x.a - y.a)
+      .forEach((c) => {
+        const d = r[r.length - 1];
+        if (d && c.a <= d.b) d.b = Math.max(d.b, c.b);
+        else r.push({ a: c.a, b: c.b });
+      });
+    return r;
+  }
+  gardes(total, cs) {
+    const r = [];
+    let p = 0;
+    this.fusion(cs).forEach((c) => {
+      if (c.a > p) r.push({ a: p, b: c.a });
+      p = Math.max(p, c.b);
+    });
+    if (p < total) r.push({ a: p, b: total });
+    return r;
+  }
+  titreEdite() {
+    const s = this.state,
+      e = s.edit;
+    return e && [s.cours, ...s.file].find((x) => x.id === e.id);
+  }
+  poser(cs, sel) {
+    const e = this.state.edit;
+    if (!e) return;
+    const f = this.fusion(cs),
+      sec = Math.round(e.total - f.reduce((n, c) => n + c.b - c.a, 0));
+    if (sec < 5) return this.setState({ alerte: true });
+    this.maj(e.id, { sec, total: e.total, coupes: f });
+    this.setState({ edit: { ...e, sel, curseur: null, dernier: f.length ? { a: e.a, b: e.b } : null }, alerte: false });
+  }
+  poserBips(bips, sel) {
+    const e = this.state.edit,
+      t = this.titreEdite();
+    if (!t) return;
+    this.maj(e.id, { sec: t.sec, total: e.total, bips: this.fusion(bips) });
+    this.setState({ edit: { ...e, sel, curseur: null, dernier: bips.length ? { a: e.a, b: e.b } : null }, alerte: false });
+  }
+  son(oui) {
+    try {
+      if (oui && !this.osc) {
+        const c = (this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)());
+        c.resume();
+        this.osc = c.createOscillator();
+        this.gainBip = c.createGain();
+        this.osc.frequency.value = 1000;
+        this.gainBip.gain.value = ((0.3 * this.state.volBip) / 100) * (this.casque ? this.state.volPre / 70 : 1);
+        this.osc.connect(this.gainBip);
+        this.gainBip.connect(c.destination);
+        this.osc.start();
+      } else if (!oui && this.osc) {
+        this.osc.stop();
+        this.osc = null;
+      }
+    } catch (x) {
+      this.osc = null;
+    }
+  }
+  testerBip() {
+    clearTimeout(this.finBip);
+    this.son(false);
+    this.son(true);
+    this.finBip = setTimeout(() => this.son(false), 700);
+  }
+  ondeBas(e) {
+    const d = this.state.edit;
+    if (!d || e.button) return;
+    const q = e.currentTarget.getBoundingClientRect(),
+      t = (x) => Math.round(Math.max(0, Math.min(1, (x - q.left) / q.width)) * d.total * 10) / 10,
+      x = t(e.clientX);
+    const px = (v) => q.left + (v / d.total) * q.width,
+      da = Math.abs(e.clientX - px(d.a)),
+      db = Math.abs(e.clientX - px(d.b)),
+      z = Math.min(24, q.width * 0.06);
+    let m = 'neuf';
+    if (d.sel) {
+      if (Math.min(da, db) <= z) m = da < db || (da === db && e.clientX < px(d.a)) ? 'a' : 'b';
+      else if (x > d.a && x < d.b) m = 'tout';
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (y) {}
+    this.o = { m, t, x, cx: e.clientX, avant: d, bouge: false };
+  }
+  ondeBouge(e) {
+    const o = this.o;
+    if (!o) return;
+    if (!o.bouge && Math.abs(e.clientX - o.cx) < 5) return;
+    o.bouge = true;
+    const x = o.t(e.clientX),
+      d = o.avant;
+    let a = d.a,
+      b = d.b;
+    if (o.m === 'neuf') {
+      a = Math.min(o.x, x);
+      b = Math.max(o.x, x);
+    } else if (o.m === 'tout') {
+      const k = Math.max(-d.a, Math.min(d.total - d.b, x - o.x));
+      a = d.a + k;
+      b = d.b + k;
+    } else {
+      const fixe = o.m === 'a' ? d.b : d.a;
+      a = Math.min(fixe, x);
+      b = Math.max(fixe, x);
+    }
+    if (b - a < 0.2) {
+      b = Math.min(d.total, a + 0.2);
+      a = b - 0.2;
+    }
+    const f = (v) => Math.round(v * 10) / 10;
+    this.setState({ alerte: false, edit: { ...d, a: f(a), b: f(b), sel: true, curseur: null } });
+  }
+  ondeHaut(ok) {
+    const o = this.o;
+    this.o = null;
+    if (!o) return;
+    if (!ok) return this.setState({ edit: o.avant });
+    if (o.bouge) return;
+    const d = o.avant;
+    if (d.sel) return this.setState({ alerte: false, edit: { ...d, sel: false, curseur: null } });
+    const l = Math.round(d.total * 0.15),
+      a = Math.min(o.x, d.total - l);
+    this.setState({ alerte: false, edit: { ...d, a, b: Math.round((a + l) * 10) / 10, sel: true, curseur: o.x } });
+  }
+  bouger(k, d) {
+    const e = this.state.edit;
+    if (!e) return;
+    const v = Math.round((e[k] + d) * 10) / 10;
+    this.setState({ edit: { ...e, curseur: null, [k]: k === 'a' ? Math.max(0, Math.min(v, e.b - 0.2)) : Math.min(e.total, Math.max(v, e.a + 0.2)) } });
+  }
+  dixieme(x) {
+    const n = Math.round(x * 10);
+    return this.duree(Math.floor(n / 10)) + ',' + (n % 10);
+  }
+  zone(total, cs) {
+    const g = this.gardes(total, cs).reduce((m, x) => (x.b - x.a > m.b - m.a ? x : m)),
+      l = g.b - g.a;
+    return { a: Math.round(g.a + l * 0.4), b: Math.round(g.a + l * 0.6) };
+  }
+  ouvrir(id) {
+    const s = this.state,
+      t = [s.cours, ...s.file].find((x) => x.id === id);
+    if (!t) return;
+    if (t.vide) return this.setState({ ajout: true, trOuv: null });
+    const total = t.total || t.sec,
+      cs = t.coupes || [];
+    this.setState({
+      edit: { id, total, ...this.zone(total, [...cs, ...(t.bips || [])]), sel: false },
+      alerte: false,
+      ajout: false,
+      trOuv: null,
+      prev: 'Clip',
+      pre: null,
+      posPre: null,
+    });
+  }
+  rogner(debut) {
+    const e = this.state.edit,
+      t = this.titreEdite();
+    if (!t) return;
+    const cs = t.coupes || [],
+      g = this.gardes(e.total, cs);
+    this.poser([...cs, debut ? { a: 0, b: Math.min(e.total, g[0].a + 10) } : { a: Math.max(0, g[g.length - 1].b - 10), b: e.total }], e.sel);
+  }
+  titrePre() {
+    const s = this.state,
+      p = s.pre,
+      f = p && [s.cours, ...s.file].find((t) => t.id === p.id);
+    return f || (p && p.bib ? p : this.titreEdite() || s.cours);
+  }
+  arretPre() {
+    const s = this.state;
+    return s.posPre && s.posPre.id === this.titrePre().id ? s.posPre.x : null;
+  }
+  lieuPre() {
+    const s = this.state,
+      t = this.titrePre(),
+      x = this.arretPre();
+    return s.tete !== null ? s.tete : x !== null ? x : t.id === s.cours.id ? this.temps(t, s.pos) : this.temps(t, 0);
+  }
+  // Lit des passages d'un fichier au casque ; la tête de lecture suit le son réel.
+  casqueLire(t, parts, encore, fin) {
+    const a = (this.audio ||= new Audio());
+    let i = 0;
+    a.preload = 'auto';
+    if (this.audioUrl !== t.url) {
+      a.src = t.url;
+      this.audioUrl = t.url;
+    }
+    a.currentTime = parts[0].a;
+    a.volume = this.state.volPre / 100;
+    a.play()?.catch((e) => {
+      if (e.name !== 'AbortError') {
+        this.finEcoute();
+        this.setState({ avis: 'Impossible de lire « ' + t.nom + ' ».' });
+      }
+    });
+    this.setState({ tete: parts[0].a });
+    this.casque = setInterval(() => {
+      if (!encore()) return this.finEcoute();
+      a.volume = this.state.volPre / 100;
+      if (a.seeking || a.readyState < 2) return;
+      let x = a.currentTime;
+      if (x >= parts[i].b - 0.03 || a.ended) {
+        if (++i >= parts.length) return fin();
+        x = a.currentTime = parts[i].a;
+        if (a.paused) a.play()?.catch(() => {});
+      }
+      const bip = (t.bips || []).some((c) => x >= c.a && x <= c.b);
+      a.muted = bip;
+      this.son(bip);
+      this.setState({ tete: Math.max(parts[i].a, x) });
+    }, 50);
+  }
+  taire() {
+    this.audio?.pause();
+  }
+  preLire() {
+    if (this.casque) {
+      const x = this.lieuPre(),
+        id = this.titrePre().id;
+      this.finEcoute();
+      return this.setState({ posPre: { id, x } });
+    }
+    const t = this.titrePre(),
+      total = t.total || t.sec;
+    let x = this.lieuPre();
+    if (x >= total - 0.5) x = 0;
+    this.lancerPre(t, x);
+  }
+  lancerPre(t, x) {
+    const parts = this.gardes(t.total, t.coupes || [])
+      .map((g) => ({ a: Math.max(g.a, x), b: g.b }))
+      .filter((g) => g.b > g.a);
+    if (!parts.length || !t.url) return;
+    this.setState({ posPre: null });
+    this.casqueLire(
+      t,
+      parts,
+      () => this.titrePre().id === t.id,
+      () => {
+        this.finEcoute();
+        this.setState({ posPre: { id: t.id, x: this.temps(t, 0) } });
+      },
+    );
+  }
+  preAller(x) {
+    const t = this.titrePre(),
+      lit = !!this.casque;
+    if (lit) this.finEcoute();
+    if (lit) this.lancerPre(t, x);
+    else this.setState({ posPre: { id: t.id, x } });
+  }
+  depart(x) {
+    const t = this.titrePre();
+    if (t.id === this.state.cours.id) return;
+    const total = t.total || t.sec,
+      cs = t.coupes || [],
+      fin = this.gardes(total, cs).pop().b;
+    x = Math.round(Math.max(0, Math.min(fin - 5, x)));
+    const y = this.fusion([...cs.filter((c) => c.a > 0 && c.b > x), { a: 0, b: x }].filter((c) => c.b > c.a)),
+      sec = Math.round(total - y.reduce((k, c) => k + c.b - c.a, 0));
+    if (sec < 5) return this.setState({ dep: null });
+    if (t.bib) this.setState({ pre: { ...t, sec, total, coupes: y } });
+    else this.maj(t.id, { sec, total, coupes: y });
+    this.setState({ dep: null });
+    if (!this.casque) this.setState({ posPre: { id: t.id, x } });
+  }
+  depValider() {
+    const d = this.state.dep;
+    if (d === null) return;
+    const m = d.trim().match(/^(?:(\d+)\s*[:.,hm ]\s*)?(\d+)\s*s?$/i);
+    if (m) this.depart((+m[1] || 0) * 60 + +m[2]);
+    else this.setState({ dep: null });
+  }
+  preRang(t) {
+    const s = this.state;
+    if (this.casque && this.titrePre().id === t.id) return this.preLire();
+    if (this.casque) this.finEcoute();
+    this.setState({ pre: t, prev: 'Clip', posPre: null });
+    this.lancerPre(t, this.temps(t, 0));
+  }
+  finEcoute() {
+    if (this.trTic) this.finTr();
+    this.taire();
+    clearInterval(this.casque);
+    this.casque = 0;
+    this.son(false);
+    this.setState({ tete: null });
+  }
+  ecouter() {
+    if (this.casque) return this.finEcoute();
+    const e = this.state.edit,
+      t = this.titreEdite();
+    if (!t) return;
+    const cs = t.coupes || [];
+    let parts = this.gardes(e.total, e.sel ? [...cs, e] : cs);
+    const w = e.sel ? e : e.dernier,
+      ici = e.curseur != null;
+    if (ici)
+      parts = this.gardes(e.total, cs)
+        .map((g) => ({ a: Math.max(g.a, e.curseur), b: g.b }))
+        .filter((g) => g.b > g.a);
+    else if (w) parts = parts.map((g) => ({ a: Math.max(g.a, w.a - 5), b: Math.min(g.b, w.b + 5) })).filter((g) => g.b > g.a);
+    if (!parts.length) return;
+    this.setState({ pre: null, posPre: null });
+    this.casqueLire(
+      t,
+      parts,
+      () => this.state.edit === e && !this.state.pre,
+      () => this.finEcoute(),
+    );
+  }
+  placer(id, rang) {
+    const f = this.state.file.slice(),
+      i = f.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    const [t] = f.splice(i, 1);
+    f.splice(rang > i ? rang - 1 : rang, 0, t);
+    this.setState({ file: f });
+  }
+  defiler(e, k) {
+    let p = e.currentTarget,
+      q = null;
+    while (!q && (p = p.parentElement)) q = p.querySelector('[aria-label="Timeline des titres"]');
+    if (q) q.scrollBy({ left: k * q.clientWidth * 0.8, behavior: 'smooth' });
+  }
+  bout() {
+    setTimeout(() => {
+      const q = this.piste;
+      if (q) q.scrollLeft = q.scrollWidth;
+    }, 60);
+  }
+  ajouter(m) {
+    const s = this.state,
+      q = s.pre,
+      plus = q && q.id === 'b-' + m.id && q.coupes ? { coupes: q.coupes } : {},
+      t = this.titreDe(m, plus);
+    this.setState({
+      ...(s.cours.vide ? { cours: t, pos: 0, lecture: false } : { file: [...s.file, t] }),
+      ajoutes: { ...s.ajoutes, [m.id]: true },
+      note: m.nom + ' ajouté à la fin de la timeline',
+    });
+    this.bout();
+  }
+  // Envoie les fichiers dans la bibliothèque, un par un, puis les place dans la timeline.
+  async importer(liste, fini) {
+    for (const f of Array.from(liste || [])) {
+      const nom = f.name
+        .replace(/\.[^.]+$/, '')
+        .replace(/_+/g, ' ')
+        .trim();
+      const dire = (note) => this.setState({ note, envoi: note });
+      try {
+        const mime = fileMime(f);
+        dire('Lecture de ' + nom + '…');
+        const duration = await dureeFichier(f);
+        dire('Envoi de ' + nom + '…');
+        const { id } = await uploadRadioFile(f, { purpose: 'track', title: nom.slice(0, 180), mime, duration });
+        if (fini) await api('/api/antenne/titres', 'PATCH', { id, nom: nom.slice(0, 120), artiste: '', sorte: 'jingle' });
+        // La forme d'onde est un plus : si l'appareil ne sait pas la calculer, le titre reste utilisable.
+        try {
+          await api('/api/afoluku-radio/tracks/' + id + '/waveform', 'PUT', { peaks: await analyzeWaveform(f, duration) });
+        } catch {
+          /* sans onde */
+        }
+        const { bibliotheque } = await api('/api/antenne/regie?appareil=' + this.appareil);
+        this.setState({ biblio: bibliotheque, jingles: jinglesDe(bibliotheque), envoi: '', note: nom + ' est dans ta bibliothèque' });
+        const media = bibliotheque.find((m) => m.id === id);
+        if (fini) fini(media);
+        else this.ajouter(media);
+      } catch (e) {
+        this.setState({ envoi: '', note: nom + ' : ' + (e.message || 'import impossible.') });
+      }
+    }
+  }
+  supprimer(id) {
+    const s = this.state,
+      i = s.file.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    this.finEcoute();
+    clearTimeout(this.oubli);
+    this.setState({ file: s.file.filter((t) => t.id !== id), supprime: { t: s.file[i], i }, edit: null, alerte: false });
+    this.oubli = setTimeout(() => this.setState({ supprime: null }), 10000);
+  }
+  remettre() {
+    const s = this.state,
+      x = s.supprime;
+    if (!x) return;
+    clearTimeout(this.oubli);
+    const f = s.file.slice();
+    f.splice(x.i, 0, x.t);
+    this.setState({ file: f, supprime: null });
+  }
+  prise(e, id, i) {
+    if (e.button) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (x) {}
+    const s = this.state,
+      t = i ? s.file.find((x) => x.id === id) : s.cours,
+      q = e.currentTarget.getBoundingClientRect(),
+      w = e.currentTarget.offsetWidth,
+      z = q.width / w || 1,
+      x = (e.clientX - q.left) / z,
+      m = Math.min(s.tel ? 12 : 16, w * 0.3);
+    const bord = i && x <= m ? 'a' : x >= w - m ? 'b' : '';
+    const tot = [s.cours, ...s.file].reduce((n, y) => n + y.sec, 0);
+    this.g = {
+      id,
+      i,
+      bord,
+      t,
+      z,
+      k: e.currentTarget.parentElement.offsetWidth / tot,
+      tot,
+      x: e.clientX,
+      bouge: false,
+      rects: Array.from(e.currentTarget.parentElement.children).map((c) => c.getBoundingClientRect()),
+      w,
+    };
+  }
+  glisse(e) {
+    const g = this.g;
+    if (g && g.bord) return this.tirer(e);
+    if (!g || !g.i) return;
+    const dx = e.clientX - g.x;
+    if (!g.bouge && Math.abs(dx) < 7) return;
+    g.bouge = true;
+    let r = 0;
+    for (let k = 1; k < g.rects.length; k++) if (e.clientX > g.rects[k].left + g.rects[k].width / 2) r = k;
+    g.rang = r;
+    const z = g.rects[g.i].width / g.w || 1;
+    this.setState({ drag: { id: g.id, dx: dx / z, rang: r } });
+  }
+  tirer(e) {
+    const g = this.g,
+      dx = (e.clientX - g.x) / g.z;
+    if (!g.bouge && Math.abs(dx) < 4) return;
+    g.bouge = true;
+    const t = g.t,
+      total = t.total || t.sec,
+      cs = t.coupes || [],
+      v = this.gardes(total, cs),
+      a = v[0].a,
+      b = v[v.length - 1].b,
+      d = dx / g.k;
+    const milieu = cs.filter((c) => c.a > a && c.b < b);
+    const mini = g.i ? 5 : Math.max(5, Math.ceil(this.state.pos) + 5);
+    const essai = (x) => {
+      const y = this.fusion(
+        [
+          ...milieu,
+          ...(g.bord === 'a'
+            ? [
+                { a: 0, b: x },
+                { a: b, b: total },
+              ]
+            : [
+                { a: 0, b: a },
+                { a: x, b: total },
+              ]),
+        ].filter((c) => c.b > c.a),
+      );
+      return { coupes: y, sec: Math.round(total - y.reduce((n, c) => n + c.b - c.a, 0)) };
+    };
+    let x = Math.round(Math.max(0, Math.min(total, (g.bord === 'a' ? a : b) + d))),
+      y = essai(x);
+    while (y.sec < mini && (g.bord === 'a' ? x > 0 : x < total)) {
+      x += g.bord === 'a' ? -1 : 1;
+      y = essai(x);
+    }
+    this.maj(g.id, { sec: y.sec, total, coupes: y.coupes });
+    this.setState({ alerte: false, trim: { id: g.id, bord: g.bord, k: g.k, avant: t.sec, tot: g.tot, total } });
+  }
+  lache(ok) {
+    const g = this.g;
+    this.g = null;
+    if (!g) return;
+    if (g.bord && g.bouge) {
+      if (!ok) this.maj(g.id, { sec: g.t.sec, total: g.t.total || g.t.sec, coupes: g.t.coupes || [] });
+      return this.setState({ trim: null });
+    }
+    if (g.bouge) {
+      if (ok) this.placer(g.id, g.rang);
+      this.setState({ drag: null });
+    } else if (ok) this.ouvrir(g.id);
+  }
+  jouer(id, neuf) {
+    const s = this.state,
+      t = neuf || s.file.find((x) => x.id === id);
+    if (!t) return;
+    const f = s.file.filter((x) => x.id !== id);
+    if (s.boucle === 1 && s.cours.sel !== false && !s.cours.vide) f.push(s.cours);
+    this.setState({ cours: t, file: f, passes: s.cours.vide ? s.passes : [...s.passes, s.cours].slice(-20), pos: 0, lecture: true, jr: null });
+  }
+  melanger() {
+    const s = this.state,
+      f = s.file.slice();
+    if (s.alea) {
+      const o = (t) => {
+        const i = s.ordre.indexOf(t.id);
+        return i < 0 ? 999 : i;
+      };
+      return this.setState({ alea: false, file: f.sort((a, b) => o(a) - o(b)) });
+    }
+    for (let i = f.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [f[i], f[j]] = [f[j], f[i]];
+    }
+    if (f.length > 1 && f.every((t, i) => t.id === s.file[i].id)) f.push(f.shift());
+    this.setState({ alea: true, ordre: [s.cours, ...s.file].map((t) => t.id), file: f });
+  }
+  reculer() {
+    const s = this.state;
+    if (s.pos > 3 || !s.passes.length) return this.setState({ pos: 0 });
+    const p = s.passes[s.passes.length - 1];
+    this.setState({ cours: p, passes: s.passes.slice(0, -1), pos: 0, file: [s.cours, ...s.file.filter((t) => t.id !== p.id)] });
+  }
+  componentWillUnmount() {
+    if (this.aPublier) this.envoyer();
+    this.finEcoute();
+    this.finTr();
+    this.lecteur?.detruire();
+    cancelAnimationFrame(this.image);
+    [this.tic, this.vie].forEach(clearInterval);
+    [this.minuteur, this.finBip, this.oubli].forEach(clearTimeout);
+    this.largeur?.removeEventListener('change', this.surLargeur);
+    removeEventListener('beforeunload', this.avantDepart);
+    this.ctx?.close();
+  }
+  renderVals() {
+    const s = this.state,
+      set = (x) => this.setState(x);
+    const noir = '#030304',
+      blanc = '#FFFFFF',
+      jaune = '#FCC817',
+      rouge = '#E30613';
+    const tous = [s.cours, ...s.file],
+      liste = tous,
+      total = liste.reduce((a, t) => a + t.sec, 0),
+      entier = tous.reduce((a, t, i) => a + t.sec + (i < tous.length - 1 ? this.ecart(t) : 0), 0),
+      E = s.edit,
+      eT = E && tous.find((t) => t.id === E.id),
+      ed = E && eT ? E : null;
+    this.prepBarres();
+    const clip = s.cours.video !== false,
+      P = !s.video ? 'Onde' : s.camera && s.direct ? 'Caméra' : clip ? 'Clip' : 'Onde';
+    const T = this.titrePre(),
+      ici = T.id === s.cours.id,
+      clipT = T.video !== false,
+      prev = s.prev === 'Clip' && !clipT ? 'Onde' : s.prev,
+      pareil = prev === P && (prev === 'Caméra' || ici);
+    const lit = s.tete !== null,
+      rang = (t) => {
+        const l = lit && T.id === t.id;
+        return {
+          ecouter: () => this.preRang(t),
+          lit: l,
+          casque: l ? 'M8 5V19M16 5V19' : 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z',
+          aideCasque: (l ? 'Mettre en pause ' : 'Préécouter ') + t.nom,
+        };
+      };
+    const icones = {
+        Fondu: 'M3 6C12 6 12 18 21 18M3 18C12 18 12 6 21 6',
+        Coupe: 'M12 4V20M6 9V15M18 9V15',
+        Jingle: 'M9 18V6L19 4V16M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0M19 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0',
+      },
+      nomTr = (x) =>
+        x.type === 'Fondu' ? 'fondu de ' + x.sec + ' secondes' : x.type === 'Coupe' ? 'coupe sèche' : 'jingle ' + (this.jingleDe(x)?.nom || 'supprimé');
+    const iA = tous.findIndex((t) => t.id === s.trOuv),
+      A = iA >= 0 && iA < tous.length - 1 ? tous[iA] : null,
+      Bt = A ? tous[iA + 1] : null,
+      xT = A ? this.trDe(A) : s.trDef;
+    const bB = s.listeB.find((b) => b.id === s.bs) || null,
+      emi = s.listeB.find((b) => b.id === 'titre').haut,
+      bAEmi = !!bB && (bB.id === 'animateur' || bB.id === 'invite'),
+      bP = bB && bB.haut.trim() ? { id: bB.id, haut: bB.haut, bas: bB.bas, emi: bAEmi ? emi.trim() : '' } : null,
+      bMeme = !!bP && !!s.bAnt && ['id', 'haut', 'bas', 'emi'].every((k) => bP[k] === s.bAnt[k]);
+    const bMaj = (x) => set({ listeB: s.listeB.map((b) => (b.id === s.bs ? { ...b, ...x } : b)) });
+    const barres = (k, c) => this.jeux[k].refs.map((ref, i) => ({ ref, h: this.repos(i) + '%', c: k !== 1 && i % 5 === 2 ? blanc : c }));
+    const debut = this.temps(T, 0),
+      des = debut ? 'à partir de ' + this.duree(Math.floor(debut)) + ', ' : '';
+    const effet = pareil
+      ? 'Preview et antenne montrent la même chose.'
+      : prev === 'Caméra'
+        ? 'Le public verra ta caméra. La musique continue.'
+        : ici
+          ? prev === 'Clip'
+            ? 'Le public verra le clip de ' + T.nom + '.'
+            : 'Le public gardera la musique, sans image.'
+          : T.nom + ' démarrera tout de suite, ' + des + (prev === 'Clip' ? 'avec son clip.' : 'sans image.');
+    const cle = (x) =>
+        x
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase(),
+      trouves = s.biblio.filter((b) => cle(b.nom + ' ' + b.artiste).includes(cle(s.cherche.trim())));
+    const pc = (v) => (ed ? (100 * v) / ed.total : 0).toFixed(3) + '%';
+    const dans = (c, x) => (x >= c.a && x <= c.b) || Math.abs((c.a + c.b) / 2 - x) <= ed.total / 120;
+    const cs = (ed && eT.coupes) || [],
+      bs = (ed && eT.bips) || [];
+    return {
+      videoPublic: s.video,
+      basculerVideo: () => set({ video: !s.video }),
+      vNom: s.video ? 'Public : musique et vidéo' : 'Public : musique seule',
+      vFond: s.video ? jaune : '#3A3B48',
+      vTexte: s.video ? noir : blanc,
+      vRail: s.video ? noir : '#8C8FA6',
+      vCote: s.video ? 'flex-end' : 'flex-start',
+      marche: s.lecture ? 'running' : 'paused',
+      barres: barres(0, jaune),
+      petites: barres(1, noir),
+      pBarres: barres(2, jaune),
+      aBarres: barres(3, jaune),
+      pCam: prev === 'Caméra',
+      pExemple: prev === 'Clip' && !T.url,
+      pReelle: prev === 'Clip' && !!T.url,
+      pUrl: T.url || '',
+      pOnde: prev === 'Onde',
+      pRef: this.refVideo[0],
+      pMarche: s.tete !== null || (ici && s.lecture && this.arretPre() === null) ? 'running' : 'paused',
+      aCam: P === 'Caméra',
+      aExemple: P === 'Clip' && !s.cours.url,
+      aReelle: P === 'Clip' && !!s.cours.url,
+      aUrl: s.cours.url || '',
+      aOnde: P === 'Onde',
+      aRef: this.refVideo[1],
+      aMarche: s.lecture ? 'running' : 'paused',
+      sources: ['Caméra', 'Clip', 'Onde'].map((nom) => ({
+        nom,
+        actif: prev === nom,
+        non: (nom === 'Clip' && !clipT) || (nom === 'Caméra' && !PRET.camera),
+        fond: prev === nom ? blanc : '#3A3B48',
+        texte: prev === nom ? noir : (nom === 'Clip' && !clipT) || (nom === 'Caméra' && !PRET.camera) ? '#A9ABBD' : blanc,
+        choisir: () => set({ prev: nom }),
+      })),
+      preLire: () => this.preLire(),
+      preLit: lit,
+      preNom: lit ? 'Pause' : 'Préécouter',
+      preIcone: lit ? 'M8 5V19M16 5V19' : 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z',
+      preTotal: T.total || T.sec,
+      prePos: Math.round(this.lieuPre() * 10) / 10,
+      preTemps: this.duree(Math.floor(this.lieuPre())) + (s.tel ? '' : ' / ' + this.duree(Math.floor(T.total || T.sec))),
+      preAller: (e) => this.preAller(+e.target.value),
+      preStop: () => {
+        this.finEcoute();
+        set({ posPre: { id: T.id, x: this.temps(T, 0) } });
+      },
+      pBande: prev === 'Caméra' && !!bP && bP.id !== 'defile' && !!bP.haut,
+      pDefile: prev === 'Caméra' && !!bP && bP.id === 'defile',
+      pHaut: bP ? bP.haut : '',
+      pBas: bP ? bP.bas : '',
+      pGrand: bP ? bP.emi || bP.haut : '',
+      pQui: bP && bP.emi ? bP.haut : '',
+      pAQui: !!bP && !!bP.emi,
+      pABas: !!bP && !!(bP.bas || bP.emi),
+      aBande: P === 'Caméra' && !!s.bAnt && s.bAnt.id !== 'defile' && !!s.bAnt.haut,
+      aDefile: P === 'Caméra' && !!s.bAnt && s.bAnt.id === 'defile',
+      aHaut: s.bAnt ? s.bAnt.haut : '',
+      aBas: s.bAnt ? s.bAnt.bas : '',
+      aGrand: s.bAnt ? s.bAnt.emi || s.bAnt.haut : '',
+      aQui: s.bAnt && s.bAnt.emi ? s.bAnt.haut : '',
+      aAQui: !!s.bAnt && !!s.bAnt.emi,
+      aABas: !!s.bAnt && !!(s.bAnt.bas || s.bAnt.emi),
+      aMention: s.direct && s.mention !== 'Aucune' && P !== 'Onde',
+      mentionTexte: s.mention.toUpperCase(),
+      mentionAide: 'Mention : ' + s.mention,
+      mentionSuivante: () => set({ mention: { Direct: 'Live', Live: 'Aucune', Aucune: 'Direct' }[s.mention] }),
+      mentions: ['Direct', 'Live', 'Aucune'].map((nom) => ({
+        nom,
+        actif: s.mention === nom,
+        fond: s.mention !== nom ? '#3A3B48' : nom === 'Aucune' ? blanc : rouge,
+        texte: s.mention === nom && nom === 'Aucune' ? noir : blanc,
+        choisir: () => set({ mention: nom }),
+      })),
+      logoOui: s.logo,
+      logoBascule: () => set({ logo: !s.logo }),
+      logoFond: s.logo ? jaune : '#3A3B48',
+      logoTexte: s.logo ? noir : blanc,
+      logoRail: s.logo ? noir : '#8C8FA6',
+      logoCote: s.logo ? 'flex-end' : 'flex-start',
+      pLogoBlanc: s.logo && prev !== 'Onde',
+      aLogoBlanc: s.logo && P !== 'Onde',
+      bandes: [{ id: null, nom: 'Aucune' }, ...s.listeB].map((b) => ({
+        nom: b.perso ? b.haut || 'Nouvelle' : b.nom,
+        actif: s.bs === b.id,
+        fond: s.bs === b.id ? blanc : '#3A3B48',
+        texte: s.bs === b.id ? noir : blanc,
+        choisir: () => set({ bs: b.id }),
+      })),
+      bAEmi,
+      bEmi: emi,
+      bEcrireEmi: (e) => set({ listeB: s.listeB.map((b) => (b.id === 'titre' ? { ...b, haut: e.target.value } : b)) }),
+      bUne: !!bB,
+      bPerso: !!bB && !!bB.perso,
+      bHaut: bB ? bB.haut : '',
+      bBas: bB ? bB.bas : '',
+      bEcrireHaut: (e) => bMaj({ haut: e.target.value }),
+      bEcrireBas: (e) => bMaj({ bas: e.target.value }),
+      bLHaut: !bB
+        ? ''
+        : bB.id === 'defile'
+          ? 'Étiquette'
+          : bB.id === 'titre'
+            ? 'Nom de l’émission'
+            : bB.id === 'invite'
+              ? 'Nom de l’invité'
+              : bB.perso
+                ? 'Première ligne'
+                : 'Nom',
+      bLBas: !bB ? '' : bB.id === 'defile' ? 'Texte qui défile' : bB.id === 'titre' ? 'Sous-titre' : bB.perso ? 'Deuxième ligne' : 'Fonction',
+      bAjouter: () => {
+        const id = 'b' + s.m;
+        set({ m: s.m + 1, bs: id, listeB: [...s.listeB, { id, perso: true, haut: '', bas: '' }] });
+      },
+      bSupprimer: () => set({ bs: null, listeB: s.listeB.filter((b) => b.id !== s.bs) }),
+      bVoir: prev !== 'Caméra' && !!bB,
+      bPreview: () => {
+        this.finEcoute();
+        set({ prev: 'Caméra' });
+      },
+      bAttend: P !== 'Caméra' || (!bP && !s.bAnt),
+      bFond: P !== 'Caméra' || (!bP && !s.bAnt) ? '#3A3B48' : bMeme || !bP ? '#030304' : rouge,
+      bNom:
+        P !== 'Caméra'
+          ? bP
+            ? 'Sortira avec ta caméra'
+            : 'Aucune bande'
+          : !bP
+            ? s.bAnt
+              ? 'Retirer de l’antenne'
+              : 'Aucune bande'
+            : bMeme
+              ? 'Retirer de l’antenne'
+              : s.bAnt && s.bAnt.id === bP.id
+                ? 'Mettre à jour à l’antenne'
+                : 'Afficher à l’antenne',
+      bAntenne: () => {
+        if (P === 'Caméra') set({ bAnt: bMeme || !bP ? null : bP });
+      },
+      bEtat: P === 'Caméra' && s.bAnt ? 'À l’antenne : ' + s.bAnt.haut : P === 'Caméra' ? 'Aucune bande à l’antenne' : 'Ta caméra n’est pas à l’antenne',
+      bEtatC: P === 'Caméra' && s.bAnt ? jaune : '#D6D7E0',
+      volDir: s.volDir,
+      volDirNom: s.volDir ? s.volDir + ' %' : 'Coupé',
+      reglerDir: (e) => set({ volDir: +e.target.value }),
+      dirEtat: !lit && !s.trLit ? 'Volume normal' : s.volDir ? 'Baissé à ' + s.volDir + ' %' : 'Coupé',
+      dirTexte: lit || s.trLit ? jaune : '#D6D7E0',
+      volPre: s.volPre,
+      reglerPre: (e) => {
+        const v = +e.target.value;
+        set({ volPre: v });
+      },
+      depOk: !ici,
+      depNon: ici,
+      depTexte: s.dep !== null ? s.dep : this.duree(Math.floor(debut)),
+      depEcrire: (e) => set({ dep: e.target.value }),
+      depValider: () => this.depValider(),
+      depTouche: (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.depValider();
+        }
+      },
+      depIci: () => this.depart(this.lieuPre()),
+      prevNom: prev === 'Caméra' ? 'caméra' : T.nom,
+      antNom: P === 'Caméra' ? 'caméra' : P === 'Clip' ? 'clip' : 'son seul',
+      prevInfo: T.vide
+        ? 'Rien à préécouter'
+        : prev === 'Caméra'
+          ? 'Ta caméra'
+          : (prev === 'Clip' ? 'Clip de ' : 'Son de ') + T.nom + (ici ? '' : ', pas encore lancé'),
+      pareil,
+      passerNom: pareil ? 'Déjà à l’antenne' : 'Passer à l’antenne',
+      passerFond: pareil ? '#3A3B48' : rouge,
+      passerTexte: blanc,
+      passerAide: pareil ? 'Déjà à l’antenne' : 'Passer à l’antenne. ' + effet,
+      effet,
+      passer: () => {
+        if (pareil) return;
+        this.finEcoute();
+        if (prev !== 'Caméra' && !ici) this.jouer(T.id, T.bib && { ...T, id: crypto.randomUUID(), bib: false });
+        this.setState({
+          prev: P,
+          edit: null,
+          pre: null,
+          posPre: null,
+          m: s.m + 1,
+          ...(prev === 'Caméra'
+            ? { camera: true, video: true, direct: true, bAnt: bP }
+            : prev === 'Clip'
+              ? { camera: false, video: true }
+              : { camera: false, video: false }),
+        });
+      },
+      vu: P === 'Caméra' ? 'Le public voit ta caméra' : P === 'Clip' ? 'Le public voit le clip' : 'Le public a le son, sans image',
+      cNom: s.cours.nom,
+      cInfo: s.cours.info.replace(/, (\d+ min \d+|\d+ s)$/, ''),
+      cSec: s.cours.sec,
+      pos: s.pos,
+      cPos: this.duree(s.pos),
+      cDuree: this.duree(s.cours.sec),
+      deplacer: (e) => set({ jr: null, pos: Math.min(+e.target.value, s.cours.sec - 1) }),
+      lire: () => (s.cours.vide ? set({ ajout: true }) : set({ lecture: !s.lecture })),
+      stop: () => set({ lecture: false, pos: 0 }),
+      suivant: () => this.avancer(false),
+      precedent: () => this.reculer(),
+      lNom: s.lecture ? 'Mettre en pause' : 'Lire',
+      lIcone: s.lecture ? 'M5 3H11V23H5ZM15 3H21V23H15Z' : 'M6 2L23 13L6 24Z',
+      silence: !s.lecture,
+      alea: s.alea,
+      melanger: () => this.melanger(),
+      aNom: s.alea ? 'Aléatoire : oui' : 'Aléatoire : non',
+      aFond: s.alea ? noir : jaune,
+      aTexte: s.alea ? jaune : noir,
+      jonctions:
+        s.trim || s.drag
+          ? []
+          : liste.slice(0, -1).map((t, i) => {
+              const x = this.trDe(t),
+                o = s.trOuv === t.id;
+              return {
+                x: ((100 * liste.slice(0, i + 1).reduce((a, y) => a + y.sec, 0)) / total).toFixed(2) + '%',
+                icone: icones[x.type],
+                ouvert: o,
+                fond: o ? blanc : x.type === 'Jingle' ? jaune : '#3A3B48',
+                trait: o || x.type === 'Jingle' ? noir : blanc,
+                aide: 'Transition entre ' + t.nom + ' et ' + liste[i + 1].nom + ' : ' + nomTr(x),
+                ouvrir: () => {
+                  this.finEcoute();
+                  set({ trOuv: o ? null : t.id, trFait: false, edit: null, ajout: false });
+                },
+              };
+            }),
+      trOuvert: !!A,
+      trEntre: A ? 'Entre ' + A.nom + ' et ' + Bt.nom : '',
+      trFermer: () => {
+        this.finTr();
+        set({ trOuv: null });
+      },
+      trTypes: [
+        ['Fondu', { type: 'Fondu', sec: 3 }],
+        ['Coupe', { type: 'Coupe' }],
+        ['Jingle', s.jingles[0] ? { type: 'Jingle', id: s.jingles[0].id } : null],
+      ].map(([k, v]) => ({
+        nom: k === 'Coupe' ? 'Coupe sèche' : k,
+        icone: icones[k],
+        actif: s.trVide ? k === 'Jingle' : xT.type === k,
+        fond: xT.type === k ? jaune : '#030304',
+        texte: xT.type === k ? noir : blanc,
+        choisir: () => {
+          if (!v) set({ trVide: true });
+          else if (xT.type !== k || s.trVide) this.trPoser(v);
+        },
+      })),
+      trFondu: xT.type === 'Fondu',
+      trJingle: xT.type === 'Jingle' || s.trVide,
+      trSec: xT.sec || 3,
+      trRegler: (e) => this.trPoser({ type: 'Fondu', sec: +e.target.value }),
+      jingles: s.jingles.map((j) => {
+        const o = xT.type === 'Jingle' && xT.id === j.id;
+        return {
+          nom: j.nom + ', ' + j.sec + ' s',
+          actif: o,
+          fond: o ? blanc : '#030304',
+          texte: o ? noir : blanc,
+          choisir: () => this.trPoser({ type: 'Jingle', id: j.id }),
+        };
+      }),
+      importerJingle: (e) => {
+        this.importer(e.target.files, (m) => this.trPoser({ type: 'Jingle', id: m.id }));
+        e.target.value = '';
+      },
+      trPhrase: !A
+        ? ''
+        : s.trVide
+          ? s.envoi || 'Tu n’as pas encore de jingle. Importe le premier.'
+          : xT.type === 'Fondu'
+            ? A.nom + ' baisse pendant que ' + Bt.nom + ' monte.'
+            : xT.type === 'Coupe'
+              ? Bt.nom + ' démarre dès que ' + A.nom + ' se termine.'
+              : 'Le jingle passe entre les deux chansons.',
+      trLit: s.trLit,
+      trEcouterNom: s.trLit ? 'Arrêter' : 'Écouter au casque',
+      trEcouter: () => this.ecouterTr(A, Bt),
+      trPartoutNom: s.trFait ? 'Mis partout' : 'Mettre partout',
+      trPartout: () => {
+        const v = (t) => ({ ...t, tr: undefined });
+        set({ trDef: xT, cours: v(s.cours), file: s.file.map(v), trFait: true });
+      },
+      largeur: (s.tel ? (liste.length > 5 ? liste.length * 64 : 0) : Math.max(640, liste.length * 118)) + 'px',
+      longue: liste.length > 5,
+      versDebut: (e) => this.defiler(e, -1),
+      versFin: (e) => this.defiler(e, 1),
+      ajout: s.ajout,
+      ouvrirAjout: (e) => {
+        this.piste = e.currentTarget.parentElement.firstElementChild;
+        this.finEcoute();
+        set({ ajout: !s.ajout, trOuv: null, edit: null, cherche: '', note: '', ajoutes: {} });
+      },
+      fermerAjout: () => set({ ajout: false }),
+      cherche: s.cherche,
+      chercher: (e) => set({ cherche: e.target.value }),
+      importer: (e) => {
+        this.importer(e.target.files);
+        e.target.value = '';
+      },
+      aNote: !!s.note,
+      note: s.note,
+      biblio: trouves.map((m) => {
+        const t = { ...this.titreDe(m, { uid: 'b-' + m.id }), bib: true },
+          mis = s.ajoutes[m.id];
+        return {
+          ...rang(t),
+          nom: m.nom,
+          info: t.info,
+          bouton: mis ? 'Ajouté' : 'Ajouter',
+          fond: mis ? noir : '#FCC817',
+          texte: mis ? '#FCC817' : noir,
+          aide: (mis ? 'Ajouter encore ' : 'Ajouter ') + m.nom,
+          ajouter: () => this.ajouter(m),
+        };
+      }),
+      biblioVide: !trouves.length,
+      supprimer: () => this.supprimer(ed.id),
+      aSupprime: !!s.supprime,
+      nomSupprime: s.supprime ? s.supprime.t.nom : '',
+      remettre: () => this.remettre(),
+      reste: s.trim
+        ? liste
+            .filter((t) => t.id === s.trim.id)
+            .map(
+              (t) =>
+                t.nom + ' : ' + this.format(t.sec) + (t.sec === Math.round(s.trim.total) ? ', titre entier' : ' sur ' + this.format(Math.round(s.trim.total))),
+            )[0]
+        : s.jr
+          ? 'Jingle à l’antenne : ' + s.jr.nom
+          : s.boucle === 2
+            ? 'Cette chanson tourne en boucle'
+            : s.cours.vide
+              ? 'La timeline est vide : ajoute un premier son avec le bouton plus'
+              : Math.ceil((entier - s.pos) / 60) + ' min de musique' + (s.boucle ? ', puis les chansons cochées recommencent' : ' avant le silence'),
+      aiguille: ((100 * s.pos) / (s.trim ? s.trim.tot : total)).toFixed(2) + '%',
+      blocs: liste
+        .filter((t) => !t.vide)
+        .map((t, i) => {
+          const d = i
+            ? Math.max(
+                0,
+                liste.slice(0, i).reduce((a, x) => a + x.sec + this.ecart(x), 0) -
+                  s.pos -
+                  (s.jr ? (this.jingleDe(this.trDe(s.cours))?.sec || 0) - s.jr.reste : 0),
+              )
+            : 0;
+          const tr = s.trim && s.trim.id === t.id;
+          return {
+            taille: s.trim ? '0 0 ' + (t.sec * s.trim.k).toFixed(1) + 'px' : t.sec + ' 1 0',
+            recul: tr && s.trim.bord === 'a' ? ((s.trim.avant - t.sec) * s.trim.k).toFixed(1) + 'px' : '0px',
+            gauche: i > 0,
+            droite: true,
+            nom: t.nom,
+            quand: tr ? this.duree(t.sec) : i ? 'dans ' + this.duree(d) : s.jr ? 'jingle' : s.lecture ? 'en cours' : 'arrêté',
+            choisi: !!ed && ed.id === t.id,
+            fond: ed && ed.id === t.id ? blanc : i ? '#3A3B48' : jaune,
+            texte: i && !(ed && ed.id === t.id) ? blanc : noir,
+            aide: t.nom + (i ? ', déplacer, couper ou lancer' : ', titre en cours, couper'),
+            z: tr || (s.drag && s.drag.id === t.id) ? 2 : 'auto',
+            t: s.drag && s.drag.id === t.id ? 'translateX(' + s.drag.dx + 'px)' : 'none',
+            curseur: i ? 'grab' : 'pointer',
+            prise: (e) => this.prise(e, t.id, i),
+            glisse: (e) => this.glisse(e),
+            lache: () => this.lache(true),
+            annule: () => this.lache(false),
+            clavier: (e) => {
+              if (e.detail === 0) this.ouvrir(t.id);
+            },
+          };
+        }),
+      glisseEnCours: !!s.drag,
+      insertion: (s.drag ? (100 * liste.slice(0, s.drag.rang + 1).reduce((a, t) => a + t.sec, 0)) / total : 0).toFixed(2) + '%',
+      edition: !!ed,
+      morceau: ed ? eT.nom : '',
+      eTotal: ed ? ed.total : 1,
+      eA: ed ? ed.a : 0,
+      eB: ed ? ed.b : 1,
+      eDebut: this.dixieme(ed ? ed.a : 0),
+      eFin: this.dixieme(ed ? ed.b : 0),
+      eLancable: !!ed && ed.id !== s.cours.id,
+      eInfo: !ed
+        ? ''
+        : s.alerte
+          ? 'Il resterait moins de 5 secondes : coupe un peu moins.'
+          : eT.sec === Math.round(ed.total)
+            ? 'Titre entier, ' + this.format(eT.sec) + (bs.length ? ', ' + bs.length + ' bip' + (bs.length > 1 ? 's' : '') : '')
+            : 'Coupé : ' + this.format(eT.sec) + ' au lieu de ' + this.format(Math.round(ed.total)),
+      setA: (e) => set({ edit: { ...ed, curseur: null, a: Math.min(+e.target.value, ed.b - 0.2) } }),
+      setB: (e) => set({ edit: { ...ed, curseur: null, b: Math.max(+e.target.value, ed.a + 0.2) } }),
+      onde: Array.from({ length: 60 }, (_, i) => {
+        const x = ed ? ((i + 0.5) / 60) * ed.total : 0;
+        return {
+          h: hauteur(eT, i / 60),
+          c: ed && ed.sel && dans(ed, x) ? blanc : cs.some((c) => dans(c, x)) ? rouge : bs.some((c) => dans(c, x)) ? '#A5A2FF' : jaune,
+        };
+      }),
+      enEcoute: s.tete !== null,
+      tete: (s.tete !== null && ed ? (100 * s.tete) / ed.total : 0).toFixed(2) + '%',
+      ecouter: () => this.ecouter(),
+      cFond: s.tete !== null ? blanc : '#0D069B',
+      cTexte: s.tete !== null ? noir : blanc,
+      cBouton:
+        s.tete !== null
+          ? 'Arrêter l’écoute, ' + this.duree(Math.floor(s.tete))
+          : ed && ed.curseur != null
+            ? 'Écouter à partir de ' + this.dixieme(ed.curseur)
+            : ed && ed.sel
+              ? 'Écouter sans la partie blanche'
+              : cs.length + bs.length
+                ? 'Écouter le résultat'
+                : 'Écouter le titre',
+      moinsDebut: () => this.rogner(true),
+      moinsFin: () => this.rogner(false),
+      enSel: !!ed && ed.sel,
+      pA: pc(ed ? ed.a : 0),
+      pB: pc(ed ? ed.b : 0),
+      pL: pc(ed ? ed.b - ed.a : 0),
+      aCurseur: !!ed && ed.curseur != null,
+      pC: pc(ed ? ed.curseur || 0 : 0),
+      ondeBas: (e) => this.ondeBas(e),
+      ondeBouge: (e) => this.ondeBouge(e),
+      ondeHaut: () => this.ondeHaut(true),
+      ondeAnnule: () => this.ondeHaut(false),
+      aCoupes: cs.length + bs.length > 0,
+      aBips: bs.length > 0,
+      volBip: s.volBip,
+      testerBip: () => this.testerBip(),
+      reglerBip: (e) => {
+        set({ volBip: +e.target.value });
+        if (this.osc) this.gainBip.gain.value = (0.3 * e.target.value) / 100;
+      },
+      biper: () => this.poserBips([...bs, { a: ed.a, b: ed.b }], false),
+      aMoins: () => this.bouger('a', -0.1),
+      aPlus: () => this.bouger('a', 0.1),
+      bMoins: () => this.bouger('b', -0.1),
+      bPlus: () => this.bouger('b', 0.1),
+      appliquer: () =>
+        ed.sel
+          ? this.poser([...cs, { a: ed.a, b: ed.b }], false)
+          : set({ edit: { ...ed, ...this.zone(ed.total, [...cs, ...bs]), sel: true, curseur: null }, alerte: false }),
+      apNom: ed && ed.sel ? 'Couper la partie blanche' : cs.length + bs.length ? 'Choisir un autre passage' : 'Choisir un passage',
+      coupes: [
+        ...cs.map((c, i) => ({
+          c,
+          q: 'Coupé ',
+          fond: rouge,
+          texte: blanc,
+          rendre: () =>
+            this.poser(
+              cs.filter((_, j) => j !== i),
+              ed.sel,
+            ),
+        })),
+        ...bs.map((c, i) => ({
+          c,
+          q: 'Bip ',
+          fond: '#A5A2FF',
+          texte: noir,
+          rendre: () =>
+            this.poserBips(
+              bs.filter((_, j) => j !== i),
+              ed.sel,
+            ),
+        })),
+      ]
+        .sort((x, y) => x.c.a - y.c.a)
+        .map((x) => ({
+          ...x,
+          nom: x.q + this.dixieme(x.c.a) + ' à ' + this.dixieme(x.c.b),
+          aide: 'Remettre le passage de ' + this.dixieme(x.c.a) + ' à ' + this.dixieme(x.c.b),
+        })),
+      entier: () => {
+        this.maj(ed.id, { sec: Math.round(ed.total), total: ed.total, coupes: [], bips: [] });
+        set({ edit: { ...ed, ...this.zone(ed.total, []), sel: false, curseur: null, dernier: null }, alerte: false });
+      },
+      eLancer: () => {
+        this.jouer(ed.id);
+        this.setState({ edit: null });
+      },
+      fermer: () => set({ edit: null }),
+      parSelection: s.boucle === 1,
+      cCoche: s.cours.sel !== false,
+      cCocher: () => set({ cours: { ...s.cours, sel: s.cours.sel === false } }),
+      boucles: [
+        ['Non', 0, 1],
+        ['Cette chanson', 2, 2],
+        ['Chansons cochées', 1, 2.4],
+      ].map((b) => ({
+        nom: b[0],
+        l: b[2],
+        actif: s.boucle === b[1],
+        fond: s.boucle === b[1] ? noir : jaune,
+        texte: s.boucle === b[1] ? jaune : noir,
+        choisir: () => set({ boucle: b[1] }),
+      })),
+      bandeau: s.direct || s.parle ? rouge : jaune,
+      bandeauTexte: s.direct || s.parle ? blanc : noir,
+      toucheBas: () => {},
+      toucheHaut: () => {},
+      perteFocus: () => {},
+      statut: s.direct
+        ? 'En direct ' + (s.video ? 'musique et vidéo' : 'musique seule') + (s.parle ? ', tu parles' : ', micro coupé')
+        : s.parle
+          ? 'Tu parles sur la musique'
+          : s.lecture
+            ? 'Musique automatique'
+            : 'Musique arrêtée',
+      antenneNom: s.direct ? 'Rendre l’antenne' : 'Prendre l’antenne',
+      antenne: () => set({ direct: !s.direct }),
+      file: s.file.map((t, i) => ({
+        ...t,
+        ...rang(t),
+        champ: 'coche-' + t.id,
+        coche: t.sel !== false,
+        cocher: () => set({ file: s.file.map((x) => (x.id === t.id ? { ...x, sel: x.sel === false } : x)) }),
+        aideCoche: 'Garder ' + t.nom + ' dans la boucle',
+        monter: () => {
+          if (!i) return;
+          const f = s.file.slice();
+          [f[i - 1], f[i]] = [f[i], f[i - 1]];
+          set({ file: f });
+        },
+        retirer: () => set({ file: s.file.filter((x) => x.id !== t.id) }),
+      })),
+      pret: PRET,
+      sansSon: PRET.voix ? 'Musique arrêtée : le public n’entend que ton micro.' : 'Musique arrêtée : le public n’entend plus rien.',
+      pistes: [{ nom: 'Musique', id: 'piste-musique', v: s.v[1], regler: (e) => set({ v: [100, +e.target.value, 100] }) }],
+      pasVoix: !PRET.voix,
+      bEtatVu: PRET.camera ? (P === 'Caméra' && s.bAnt ? 'À l’antenne : ' + s.bAnt.haut : 'Aucune bande à l’antenne') : '',
+      flux: null,
+      volM: s.v[1],
+      reglerM: (e) => set({ v: [100, +e.target.value, 100] }),
+      monitor: s.monitor,
+      mNom: s.monitor ? 'Couper le direct dans mon casque' : 'Écouter le direct dans mon casque',
+      mBascule: () => {
+        if (s.monitor) this.lecteur.arreter();
+        else this.lecteur.demarrer();
+        set({ monitor: !s.monitor });
+      },
+      envoi: s.envoi,
+      avis: s.avis,
+      fermerAvis: () => set({ avis: '' }),
+      onglets: Object.keys(ONGLETS).map((n) => ({
+        nom: n,
+        d: ONGLETS[n],
+        actif: s.vue === n,
+        c: s.vue === n ? jaune : '#D6D7E0',
+        aller: () => set({ vue: n }),
+      })),
+      vA: s.vue === 'Antenne',
+      vM: s.vue === 'Musique',
+      vP: false,
+      vE: false,
+      fileVide: !s.file.length,
+      regPre: s.reg,
+      pasRegPre: !s.reg,
+      regB: false,
+      ouvrirReg: () => set({ reg: !s.reg }),
+      regFond: s.reg ? blanc : '#3A3B48',
+      regTrait: s.reg ? noir : blanc,
+    };
+  }
+}

@@ -1,0 +1,84 @@
+/* Commun à la régie et à la page auditeur de la nouvelle radio. Tout est limité à .antenne. */
+.antenne { min-height: 100vh; background: #030304; color: #fff; font-family: Poppins, sans-serif; font-size: 16px; line-height: 1.45; }
+.antenne button, .antenne input, .antenne select { font: inherit; }
+.antenne button { cursor: pointer; }
+.antenne button:disabled { cursor: default; }
+.antenne :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.antenne .clair :focus-visible { outline-color: #030304; }
+.antenne img, .antenne svg { max-width: none; }
+.antenne h1, .antenne h2, .antenne p { color: inherit; }
+.antenne-avis { position: fixed; z-index: 50; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; border-radius: 14px; background: #fff; color: #030304; font-weight: 500; }
+.antenne-avis button, .antenne-voile button { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #030304; color: #fff; font-weight: 600; }
+.antenne-voile { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(3, 3, 4, 0.86); }
+.antenne-voile > div { max-width: 460px; padding: 26px; border-radius: 20px; background: #fcc817; color: #030304; }
+.antenne-voile h2 { margin: 0 0 8px; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 24px; line-height: 1.2; }
+.antenne-voile button { min-height: 52px; margin-top: 18px; width: 100%; }
+.antenne-attente { display: grid; place-items: center; min-height: 100vh; padding: 20px; text-align: center; font-size: 18px; }
+
+.antenne .pt { animation: antenne-point 1.4s ease-in-out infinite; }
+.antenne .bn { animation: antenne-bande 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.antenne .bs { animation: antenne-texte 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+.antenne .df { display: inline-block; padding-left: 100%; white-space: nowrap; animation: antenne-defile 16s linear infinite; }
+@keyframes antenne-point { 50% { opacity: 0.25; } }
+@keyframes antenne-bande { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes antenne-texte { from { transform: translateX(-30%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes antenne-defile { to { transform: translateX(-100%); } }
+
+/* Page auditeur */
+.ecoute-haut { background: #fcc817; color: #030304; padding: 22px max(5vw, 20px) 48px; }
+.ecoute-marque { display: flex; align-items: center; gap: 12px; margin-bottom: 34px; color: inherit; text-decoration: none; width: fit-content; }
+.ecoute-marque img { height: 40px; width: auto; display: block; }
+.ecoute-marque span { font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 30px; line-height: 1; letter-spacing: -0.04em; }
+.ecoute-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 40px 5vw; align-items: center; }
+.ecoute-etat { display: inline-block; padding: 6px 14px; border-radius: 8px; background: #030304; color: #fff; font-weight: 600; font-size: 15px; }
+.ecoute-titre { margin: 16px 0 8px; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: clamp(38px, 5.4vw, 74px); line-height: 1; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.ecoute-artiste { margin: 0; font-size: 20px; font-weight: 500; min-height: 1.45em; }
+.ecoute-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 18px; }
+.ecoute-actions button { min-height: 60px; padding: 0 28px; border: 0; border-radius: 30px; font-weight: 600; font-size: 17px; }
+.ecoute-jouer { display: flex; align-items: center; gap: 14px; background: #030304; color: #fff; font-family: Montserrat, sans-serif; }
+.ecoute-video { background: #fff; color: #030304; }
+.ecoute-volume { display: flex; align-items: center; gap: 14px; max-width: 340px; font-weight: 500; }
+.ecoute-volume input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: #030304; }
+.ecoute-cadre { position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 26px; background: #030304; color: #fff; }
+.ecoute-cadre[data-image='oui'] { aspect-ratio: 16 / 9; }
+.ecoute-fond { position: absolute; left: 10%; bottom: 7%; width: 80%; height: auto; opacity: 0.23; }
+.ecoute-barres { position: absolute; inset: 0; box-sizing: border-box; padding: 14% 6%; display: flex; align-items: center; gap: 1.2%; }
+.ecoute-barres i { flex: 1; min-width: 0; border-radius: 99px; background: #fcc817; }
+.ecoute-barres i:nth-child(5n + 3) { background: #fff; }
+.ecoute-suite { padding: 34px max(5vw, 20px) 60px; }
+.ecoute-suite h2 { margin: 0 0 16px; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 26px; }
+.ecoute-suite ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.ecoute-suite li { padding: 16px 18px; border-radius: 16px; background: #2a2b36; }
+.ecoute-suite b { display: block; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 18px; line-height: 1.25; }
+.ecoute-suite li span { color: #d6d7e0; font-size: 15px; }
+@media (max-width: 800px) {
+  .ecoute-haut { padding-bottom: 32px; }
+  .ecoute-marque { margin-bottom: 20px; }
+  .ecoute-marque img { height: 32px; }
+  .ecoute-marque span { font-size: 24px; }
+  .ecoute-corps { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .ecoute-cadre { order: -1; }
+  .ecoute-actions button { flex: 1 1 130px; justify-content: center; padding: 0 12px; }
+}
+
+/* Bibliothèque */
+.phono { background: #fff; color: #030304; min-height: 100vh; }
+.phono header { background: #fcc817; padding: 24px max(4vw, 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.phono h1 { margin: 0; font-family: Montserrat, sans-serif; font-weight: 900; font-style: italic; font-size: 38px; line-height: 1; letter-spacing: -0.04em; }
+.phono header a { min-height: 50px; padding: 0 24px; border-radius: 25px; background: #030304; color: #fff; display: flex; align-items: center; font-weight: 600; text-decoration: none; }
+.phono main { padding: 24px max(4vw, 16px) 60px; }
+.phono input, .phono select { box-sizing: border-box; min-height: 46px; width: 100%; min-width: 0; padding: 0 12px; border: 2px solid #77798c; border-radius: 12px; background: #fff; color: #030304; font-size: 16px; }
+.phono .cherche { max-width: 420px; margin-bottom: 16px; }
+.phono form { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) 150px 80px 130px; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid #d6d7e0; }
+.phono form button { min-height: 46px; border: 0; border-radius: 12px; background: #0d069b; color: #fff; font-weight: 600; }
+.phono form button:disabled { background: #e8e9f0; color: #55576a; }
+.phono form em { font-style: normal; font-weight: 500; }
+@media (max-width: 800px) { .phono form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .antenne .pt, .antenne .bn, .antenne .bs, .antenne .df { animation: none; }
+  .antenne .df { padding-left: 2cqw; }
+}
+/* Le site réserve une place à son menu du bas sur téléphone : ces pages n'ont pas ce menu. */
+body:has(.antenne) { padding-bottom: 0; background: #030304; }
+@media (max-width: 800px) { .ecoute-actions .ecoute-jouer { gap: 8px; white-space: nowrap; font-size: 16px; } }

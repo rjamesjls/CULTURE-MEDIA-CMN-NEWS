@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { postgres, identity } from '../radio/runtime.mjs';
+import '../radio/register.mjs';
+process.env.RADIO_DATABASE_URL = 'postgresql://local-test-only';
+await postgres.exec('CREATE ROLE anon;CREATE ROLE authenticated;CREATE SCHEMA storage;CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);');
+for (const f of ['20260927120000_afoluku_radio', '20261231090000_antenne', '20261231090000_antenne']) await postgres.exec(await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'));
+const etat = await import('../../src/app/api/antenne/etat/route.js');
+const regie = await import('../../src/app/api/antenne/regie/route.js');
+const titres = await import('../../src/app/api/antenne/titres/route.js');
+const A = '00000000-0000-4000-8000-0000000000a1', B = '00000000-0000-4000-8000-0000000000b2', J = '00000000-0000-4000-8000-0000000000c3';
+for (const [id, title, d, mime, kind] of [[A, 'Lantje - Na so a libi de (Clip)', 225, 'video/mp4', 'music'], [B, 'BREAKING 2', 49, 'audio/mpeg', 'music'], [J, 'Jingle un', 5, 'audio/mpeg', 'jingle']]) await postgres.query('INSERT INTO afoluku_radio.tracks(id,title,duration,bytes,mime,content_kind,created_at) VALUES($1,$2,$3,1,$4,$5,1)', [id, title, d, mime, kind]);
+const url = 'https://afolukutv.test/api/antenne/regie';
+const lire = async (r) => ({ status: r.status, data: await r.json() });
+const poster = async (data, entetes = {}) => lire(await regie.POST(new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(data) })));
+const charger = async (appareil = 'appareil-un') => lire(await regie.GET(new Request(`${url}?appareil=${appareil}`)));
+const heure = Date.now; let now = 1800000000000; Date.now = () => now;
+
+assert.equal((await lire(await etat.GET())).data.revision, 0);
+identity.user = null;
+assert.equal((await charger()).status, 401);
+assert.equal((await poster({ action: 'enregistrer' })).status, 401);
+identity.user = { id: 'x' }; identity.profile.role = 'reader';
+assert.equal((await charger()).status, 403);
+identity.profile.role = 'admin';
+assert.equal((await poster({ action: 'enregistrer' }, { origin: 'https://ailleurs.test' })).status, 403);
+
+let r = await charger();
+assert.equal(r.data.bibliotheque.length, 3);
+assert.deepEqual({ nom: r.data.bibliotheque.find((t) => t.id === A).nom, artiste: r.data.bibliotheque.find((t) => t.id === A).artiste }, { nom: 'Na so a libi de', artiste: 'Lantje' });
+const programme = { titres: [{ uid: 'u-0001', id: A, nom: 'faux', coupes: [{ a: 0, b: 10 }], bips: [], tr: { type: 'Jingle', id: J } }, { uid: 'u-0002', id: B }], debut: now, trDef: { type: 'Fondu', sec: 3 }, inconnu: 'non', bande: { id: 'animateur', haut: 'RJ', bas: 'x'.repeat(900) } };
+r = await poster({ action: 'enregistrer', appareil: 'appareil-un', revision: 0, programme, reglages: { listeB: [] } });
+assert.equal(r.status, 200); assert.equal(r.data.revision, 1);
+const publie = (await lire(await etat.GET())).data;
+assert.equal(publie.programme.titres[0].nom, 'Na so a libi de', 'les infos viennent de la bibliothèque, pas du navigateur');
+assert.deepEqual(publie.programme.jingles, [{ id: J, nom: 'Jingle un', total: 5 }]);
+assert.equal(publie.programme.inconnu, undefined); assert.equal(publie.programme.bande.bas.length, 300);
+assert.equal(publie.reglages, undefined, 'les réglages de la régie restent privés');
+
+assert.equal((await poster({ action: 'enregistrer', appareil: 'appareil-un', revision: 0, programme })).status, 409);
+for (const faux of [{ ...programme, titres: [{ uid: 'u-0001', id: crypto.randomUUID() }] }, { ...programme, titres: [programme.titres[0], programme.titres[0]] }, { ...programme, titres: [{ uid: 'u-0001', id: B, coupes: [{ a: 0, b: 49 }] }] }, { ...programme, trDef: { type: 'Magie' } }, null]) assert.equal((await poster({ action: 'enregistrer', appareil: 'appareil-un', revision: 1, programme: faux })).status, 400);
+
+// Une seule régie à la fois.
+assert.equal((await charger('appareil-deux')).data.occupee, true);
+assert.equal((await poster({ action: 'enregistrer', appareil: 'appareil-deux', revision: 1, programme })).status, 423);
+assert.equal((await poster({ action: 'presence', appareil: 'appareil-deux' })).data.occupee, true);
+assert.equal((await poster({ action: 'presence', appareil: 'appareil-deux', prendre: true })).data.occupee, false);
+assert.equal((await poster({ action: 'presence', appareil: 'appareil-un' })).data.occupee, true);
+now += 26000;
+assert.equal((await poster({ action: 'presence', appareil: 'appareil-un' })).data.occupee, false);
+
+const corriger = async (data) => lire(await titres.PATCH(new Request('https://afolukutv.test/api/antenne/titres', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })));
+r = await corriger({ id: B, nom: 'Breaking 2', artiste: 'YoungBoss', sorte: 'music' });
+assert.equal(r.data.bibliotheque.find((t) => t.id === B).artiste, 'YoungBoss');
+assert.equal((await corriger({ id: B, nom: ' ', artiste: '', sorte: 'music' })).status, 400);
+assert.equal((await postgres.query('SELECT title FROM afoluku_radio.tracks WHERE id=$1', [B])).rows[0].title, 'BREAKING 2', 'la radio actuelle garde son titre');
+Date.now = heure;
+console.log('API antenne : ok');
+await postgres.close();

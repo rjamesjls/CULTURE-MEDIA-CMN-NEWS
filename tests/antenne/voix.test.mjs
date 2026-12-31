@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../radio/register.mjs';
+const { voix } = await import('../../src/lib/antenne/lecteur.js');
+const { programmeVide } = await import('../../src/lib/antenne/programme.js');
+const t = (uid, total, plus) => ({ uid, id: uid, total, ...plus });
+const p = (plus) => ({ ...programmeVide(), debut: 1, titres: [t('a', 100, { coupes: [{ a: 0, b: 20 }] }), t('b', 60)], ...plus });
+const vue = (r) => r.voix.map((v) => `${v.cle} ${+v.x.toFixed(2)} ${+v.gain.toFixed(2)}${v.attente ? ' attente' : ''}`);
+test('un seul titre, position dans le fichier après coupe', () => assert.deepEqual(vue(voix(p(), 1 + 10000)), ['a:0 30 1']));
+test('le suivant se prépare avant la fin', () => assert.deepEqual(vue(voix(p(), 1 + 70000)), ['a:0 90 1', 'b:0 0 0 attente']));
+test('pendant le fondu, les deux s’entendent et la somme vaut 1', () => assert.deepEqual(vue(voix(p(), 1 + 78000)), ['b:0 1 0.33', 'a:0 98 0.67']));
+test('en pause, silence', () => assert.deepEqual(voix(p({ pause: 5000 }), 9e6).voix, []));

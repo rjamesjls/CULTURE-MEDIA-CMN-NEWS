@@ -1,0 +1,200 @@
+// Lecteur de la radio : joue à la bonne seconde ce que dit le moteur (programme.js).
+// Les fondus, les coupes et les bips se font ici, chez l'auditeur : aucun fichier n'est refabriqué.
+import { situer, dansLeFichier, estBip, passages } from './programme';
+
+const SILENCE = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
+const PREPARER = 15; // secondes avant la fin pour charger le titre suivant
+const ECART = 1.2; // décalage toléré avant de se recaler
+const adresse = (id) => `/api/afoluku-radio/audio/${id}`;
+const cleDe = (t) => `${t.uid}:${t.tours || 0}`;
+const borner = (v) => Math.max(0, Math.min(1, v));
+
+// Sur iPhone et iPad, le volume et l'analyse du son sont gérés par l'appareil.
+const appareilApple = () => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+/** Ce qui doit s'entendre à cet instant : fonction pure, testée à part. */
+export function voix(prog, maintenant) {
+  const ici = situer(prog, maintenant);
+  if (!ici || prog.pause) return { ici, voix: [] };
+  const cours = ici.titres[0];
+  const suivant = ici.titres[1];
+  const liste = [];
+  if (ici.jingle) {
+    liste.push({ cle: `jingle:${cleDe(cours)}`, id: ici.jingle.id, x: ici.jingle.pos, gain: 1, titre: null });
+  } else {
+    const f = ici.avant;
+    liste.push({ cle: cleDe(cours), id: cours.id, x: dansLeFichier(cours, ici.pos), gain: f ? borner(1 - f.reste / f.fondu) : 1, titre: cours });
+    if (f) liste.push({ cle: cleDe(f.titre), id: f.titre.id, x: dansLeFichier(f.titre, f.pos), gain: borner(f.reste / f.fondu), titre: f.titre });
+  }
+  if (suivant && prog.boucle !== 2 && ici.finA - maintenant < PREPARER * 1000) {
+    const cle = cleDe(suivant);
+    if (!liste.some((v) => v.cle === cle)) liste.push({ cle, id: suivant.id, x: dansLeFichier(suivant, 0), gain: 0, titre: suivant, attente: true });
+  }
+  return { ici, voix: liste };
+}
+
+export class Lecteur {
+  constructor({ programme, maintenant, surEtat = () => {}, avecVideo = false }) {
+    Object.assign(this, { programme, maintenant, surEtat, avecVideo });
+    this.volume = 1;
+    this.baisse = 1; // baisse personnelle, par exemple pendant une préécoute
+    this.niveau = 1;
+    this.actif = false;
+    this.pistes = [];
+    this.ecran = null;
+  }
+
+  // À appeler pendant un clic : les navigateurs refusent le son sans geste de l'auditeur.
+  demarrer() {
+    if (this.actif) return;
+    this.actif = true;
+    if (!this.pistes.length) this.creerPistes();
+    this.pistes.forEach((p) => {
+      p.el.src = SILENCE;
+      p.el.play()?.then(() => { if (!p.cle) p.el.pause(); }).catch(() => {});
+    });
+    this.ctx?.resume();
+    this.minuterie = setInterval(() => this.tour(), 100);
+    this.tour();
+  }
+
+  arreter() {
+    this.actif = false;
+    clearInterval(this.minuterie);
+    this.pistes.forEach((p) => this.liberer(p));
+    this.bip(false);
+    this.surEtat({ joue: false });
+  }
+
+  detruire() {
+    this.arreter();
+    this.viderPistes();
+    this.ctx?.close();
+    this.ctx = null;
+  }
+
+  // Passer du son à la vidéo : la vidéo porte alors le son, le fichier n'est chargé qu'une fois.
+  montrer(ecran) {
+    if (this.ecran === ecran) return;
+    this.ecran = ecran;
+    const jouait = this.actif;
+    if (jouait) { clearInterval(this.minuterie); this.actif = false; }
+    this.viderPistes();
+    if (jouait) this.demarrer();
+  }
+
+  creerPistes() {
+    if (!appareilApple() && !this.ctx) {
+      try {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.analyse = this.ctx.createAnalyser();
+        this.analyse.fftSize = 2048;
+        this.analyse.smoothingTimeConstant = 0.72;
+        this.analyse.minDecibels = -85;
+        this.analyse.maxDecibels = -18;
+        this.analyse.connect(this.ctx.destination);
+      } catch { this.ctx = null; }
+    }
+    this.pistes = [0, 1, 2].map(() => {
+      const el = document.createElement(this.ecran ? 'video' : 'audio');
+      el.preload = 'auto';
+      el.playsInline = true;
+      const piste = { el, cle: null, recale: 0 };
+      if (this.ctx) {
+        el.crossOrigin = 'anonymous';
+        piste.source = this.ctx.createMediaElementSource(el);
+        piste.source.connect(this.analyse);
+      }
+      if (this.ecran) {
+        el.setAttribute('aria-label', 'Vidéo du titre en cours');
+        Object.assign(el.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'contain', opacity: '0' });
+        this.ecran.appendChild(el);
+      }
+      return piste;
+    });
+  }
+
+  viderPistes() {
+    this.pistes.forEach((p) => { this.liberer(p); p.source?.disconnect(); p.el.remove(); });
+    this.pistes = [];
+  }
+
+  liberer(p) {
+    p.cle = null;
+    p.el.pause();
+    if (p.el.src) { p.el.removeAttribute('src'); p.el.load(); }
+  }
+
+  tour() {
+    const prog = this.programme();
+    if (!prog || !this.actif) return;
+    const { ici, voix: liste } = voix(prog, this.maintenant());
+    const cles = new Set(liste.map((v) => v.cle));
+    this.pistes.forEach((p) => { if (p.cle && !cles.has(p.cle)) this.liberer(p); });
+
+    const cible = this.baisse * (prog.parle ? 0.15 : 1);
+    this.niveau += (cible - this.niveau) * 0.35;
+    if (Math.abs(cible - this.niveau) < 0.01) this.niveau = cible;
+
+    let bip = false;
+    for (const v of liste) {
+      const p = this.pistes.find((x) => x.cle === v.cle) || this.pistes.find((x) => !x.cle);
+      if (!p) continue;
+      if (p.cle !== v.cle) {
+        p.cle = v.cle;
+        p.recale = 0;
+        p.el.src = adresse(v.id);
+        p.el.currentTime = v.x;
+      }
+      this.regler(p, v, prog);
+      if (v.titre && !v.attente && estBip(v.titre, p.el.currentTime)) bip = true;
+    }
+    this.bip(bip, prog);
+    this.surEtat({ joue: true, ici, bloque: this.bloque, charge: liste.some((v) => !v.attente && this.pistes.find((p) => p.cle === v.cle)?.el.readyState < 3) });
+  }
+
+  regler(p, v, prog) {
+    const el = p.el;
+    if (this.ecran) el.style.opacity = v.attente || !v.titre ? '0' : String(v.gain);
+    if (v.attente) { if (!el.paused) el.pause(); return; }
+    el.muted = !!v.titre && estBip(v.titre, el.currentTime);
+    el.volume = borner(v.gain * this.volume * this.niveau * ((prog.musique ?? 100) / 100));
+    const t = performance.now();
+    if (el.readyState >= 1 && !el.seeking) {
+      const coupe = v.titre && !passages(v.titre).some((g) => el.currentTime >= g.a - 0.15 && el.currentTime < g.b);
+      if (Math.abs(el.currentTime - v.x) > ECART ? t - p.recale > 2500 : coupe && t - p.recale > 400) {
+        p.recale = t;
+        el.currentTime = v.x;
+      }
+    }
+    if (el.paused && !el.ended) {
+      el.play()?.then(() => { this.bloque = false; }).catch((e) => { if (e.name === 'NotAllowedError') this.bloque = true; });
+    }
+  }
+
+  bip(oui, prog) {
+    if (oui && !this.osc && this.ctx) {
+      const o = this.osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.frequency.value = 1000;
+      g.gain.value = 0.3 * ((prog.volBip ?? 25) / 100) * this.volume * this.niveau;
+      o.connect(g).connect(this.ctx.destination);
+      o.start();
+    } else if (!oui && this.osc) { this.osc.stop(); this.osc = null; }
+  }
+
+  // Hauteurs (0 à 1) pour les ondes, ou null si l'appareil ne permet pas l'analyse.
+  spectre(n) {
+    if (!this.analyse || !this.actif) return null;
+    const F = (this.F ||= new Uint8Array(this.analyse.frequencyBinCount));
+    const hz = this.ctx.sampleRate / this.analyse.fftSize;
+    this.analyse.getByteFrequencyData(F);
+    return Array.from({ length: n }, (_, i) => {
+      const a = Math.max(1, Math.round((45 * 260 ** (i / n)) / hz));
+      const b = Math.max(a + 1, Math.round((45 * 260 ** ((i + 1) / n)) / hz));
+      let v = 0;
+      for (let k = a; k < b; k++) v = Math.max(v, F[k] || 0);
+      return Math.min(1, (v / 255) ** 1.15 * (1 + (0.6 * i) / n));
+    });
+  }
+}
