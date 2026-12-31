@@ -128,6 +128,11 @@ export class Lecteur {
   tour() {
     const prog = this.programme();
     if (!prog || !this.actif) return;
+    if (prog.debut !== this.debutVu) {
+      // La régie a avancé ou reculé dans le titre : on se recale tout de suite.
+      this.debutVu = prog.debut;
+      this.pistes.forEach((p) => { p.tolere = ECART; p.recale = 0; });
+    }
     const { ici, voix: liste } = voix(prog, this.maintenant());
     const cles = new Set(liste.map((v) => v.cle));
     this.pistes.forEach((p) => { if (p.cle && !cles.has(p.cle)) this.liberer(p); });
@@ -143,6 +148,9 @@ export class Lecteur {
       if (p.cle !== v.cle) {
         p.cle = v.cle;
         p.recale = 0;
+        p.avance = 0;
+        p.tolere = ECART;
+        p.attend = 0;
         p.el.src = adresse(v.id);
         p.el.currentTime = v.x;
       }
@@ -160,11 +168,23 @@ export class Lecteur {
     el.muted = !!v.titre && estBip(v.titre, el.currentTime);
     el.volume = borner(v.gain * this.volume * this.niveau * ((prog.musique ?? 100) / 100));
     const t = performance.now();
-    if (el.readyState >= 1 && !el.seeking) {
+    // Réseau lent : on vise un peu plus loin, du temps qu'a pris le dernier chargement, et on tolère
+    // plus d'écart à chaque essai. Sans cela le lecteur se recalerait sans fin et resterait muet.
+    if (p.attend && !el.seeking && el.readyState >= 3) {
+      p.avance = Math.min(8, (t - p.attend) / 1000);
+      p.attend = 0;
+    }
+    if (el.readyState >= 1 && !el.seeking && !p.attend) {
       const coupe = v.titre && !passages(v.titre).some((g) => el.currentTime >= g.a - 0.15 && el.currentTime < g.b);
-      if (Math.abs(el.currentTime - v.x) > ECART ? t - p.recale > 2500 : coupe && t - p.recale > 400) {
+      const ecart = Math.abs(el.currentTime - v.x);
+      // Un saut voulu depuis la régie dépasse toujours la tolérance : on repart alors de zéro.
+      if (ecart > 15) p.tolere = ECART;
+      if (ecart > p.tolere ? t - p.recale > 2500 : coupe && t - p.recale > 400) {
+        if (!coupe) p.tolere = Math.min(12, p.tolere * 2);
         p.recale = t;
-        el.currentTime = v.x;
+        p.attend = t;
+        const vise = v.x + (coupe ? 0 : p.avance);
+        el.currentTime = v.titre && vise > v.titre.total - 1 ? v.x : vise;
       }
     }
     if (el.paused && !el.ended) {

@@ -1408,6 +1408,45 @@ export default function VueRegieTelephone({ v }) {
                 </svg>
               </button>
             </div>
+            <button
+              onClick={v.mBascule}
+              aria-pressed={v.monitor}
+              data-retour=""
+              style={{
+                boxSizing: 'border-box',
+                width: '100%',
+                minHeight: '52px',
+                margin: '14px 0',
+                padding: '0 14px',
+                border: '0',
+                borderRadius: '26px',
+                background: v.monitor ? '#030304' : '#0D069B',
+                color: '#FFFFFF',
+                fontWeight: '600',
+                fontSize: '16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ flex: 'none' }}
+              >
+                <path d={v.mIcone} />
+              </svg>
+              {v.mNom}
+            </button>
+
             <div style={{ fontWeight: '600', marginBottom: '6px' }}>Boucle</div>
             <div role="group" aria-label="Mode boucle" style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
               {v.boucles.map((b, i_b) => (

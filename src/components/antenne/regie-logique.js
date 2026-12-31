@@ -75,6 +75,7 @@ export default class RegieLogique extends Component {
     reg: false,
     regB: false,
     monitor: false,
+    retour: '',
     direct: false,
     camera: false,
     video: true,
@@ -219,7 +220,14 @@ export default class RegieLogique extends Component {
     this.surLargeur = () => this.setState({ tel: this.largeur.matches });
     this.largeur.addEventListener('change', this.surLargeur);
     this.surLargeur();
-    this.lecteur = new Lecteur({ programme: () => this.versProgramme(), maintenant: this.maintenant });
+    this.lecteur = new Lecteur({
+      programme: () => this.versProgramme(),
+      maintenant: this.maintenant,
+      surEtat: (e) => {
+        const retour = e.bloque ? 'bloque' : e.charge ? 'charge' : '';
+        if (retour !== this.state.retour) this.setState({ retour });
+      },
+    });
     this.dessiner();
     this.charger();
     this.tic = setInterval(() => this.horloge(), 250);
@@ -258,6 +266,13 @@ export default class RegieLogique extends Component {
       this.debut = (this.pause || heure) - this.state.pos * 1000;
     }
     if (DIFFUSE.some(change) || MEMO.some(change)) this.publier();
+    if (change('lecture') && this.state.lecture && !this.retourCoupe) this.ouvrirRetour();
+  }
+  // Le son de l'antenne dans la régie. Il part avec « Lire », sauf si l'animateur l'a coupé lui-même.
+  ouvrirRetour() {
+    if (this.state.monitor) return;
+    this.lecteur.demarrer();
+    this.setState({ monitor: true });
   }
   enInterne(travail) {
     const avant = this.interne;
@@ -1702,11 +1717,22 @@ export default class RegieLogique extends Component {
       volM: s.v[1],
       reglerM: (e) => set({ v: [100, +e.target.value, 100] }),
       monitor: s.monitor,
-      mNom: s.monitor ? 'Couper le direct dans mon casque' : 'Écouter le direct dans mon casque',
+      mNom: !s.monitor
+        ? 'Écouter le retour antenne'
+        : s.retour === 'bloque'
+          ? 'Son bloqué, appuie ici'
+          : s.retour === 'charge' && s.lecture
+            ? 'Le son charge…'
+            : 'Couper le retour antenne',
+      mIcone:
+        s.monitor && s.retour !== 'bloque'
+          ? 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12'
+          : 'M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5',
       mBascule: () => {
+        this.retourCoupe = s.monitor && s.retour !== 'bloque';
         if (s.monitor) this.lecteur.arreter();
-        else this.lecteur.demarrer();
-        set({ monitor: !s.monitor });
+        if (!this.retourCoupe) this.lecteur.demarrer();
+        this.setState({ monitor: !this.retourCoupe, retour: '' });
       },
       envoi: s.envoi,
       avis: s.avis,

@@ -12,6 +12,7 @@ export default function Ecoute({ lang }) {
   const [vue, setVue] = useState({ pret: false });
   const [joue, setJoue] = useState(false);
   const [bloque, setBloque] = useState(false);
+  const [charge, setCharge] = useState(false);
   const [video, setVideo] = useState(false);
   const [volume, setVolume] = useState(80);
   const suivi = useRef(null);
@@ -21,7 +22,7 @@ export default function Ecoute({ lang }) {
 
   useEffect(() => {
     const s = (suivi.current = new Suivi());
-    const l = (lecteur.current = new Lecteur({ programme: () => s.programme, maintenant: s.maintenant, surEtat: (e) => setBloque(!!e.bloque) }));
+    const l = (lecteur.current = new Lecteur({ programme: () => s.programme, maintenant: s.maintenant, surEtat: (e) => { setBloque(!!e.bloque); setCharge(!!e.charge); } }));
     l.volume = 0.8;
     // Le titre affiché suit l'horloge, même quand l'auditeur n'écoute pas encore.
     const montrer = () => {
@@ -74,7 +75,7 @@ export default function Ecoute({ lang }) {
   }, []);
 
   const muette = vue.pret && !vue.nom;
-  const etat = !vue.pret ? 'Connexion…' : vue.erreur ? 'Hors ligne' : muette || vue.pause ? 'La radio est en pause' : vue.jingle ? 'Jingle' : 'En ce moment';
+  const etat = !vue.pret ? 'Connexion…' : vue.erreur ? 'Hors ligne' : muette || vue.pause ? 'La radio est en pause' : joue && charge ? 'Le son charge…' : vue.jingle ? 'Jingle' : 'En ce moment';
   return (
     <div className="antenne">
       <section className="ecoute-haut clair">
