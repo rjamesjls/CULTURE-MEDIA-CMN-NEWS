@@ -148,6 +148,11 @@ export class Emission {
     return Math.max(0, Math.min(1, (db + 55) / 45));
   };
 
+  // Prévient le public qu'il y a du nouveau : il n'attend pas sa prochaine lecture.
+  prevenir() {
+    this.salle?.localParticipant.publishData(new Uint8Array([1]), { reliable: true }).catch(() => {});
+  }
+
   regler(volume) {
     this.volume = volume;
     if (this.gain) this.gain.gain.value = volume;
@@ -175,8 +180,8 @@ export class Emission {
 
 /** Côté public : reçoit la voix et la caméra tant que l'animateur a l'antenne. */
 export class Reception {
-  constructor({ surVoix, surParle, surImage }) {
-    Object.assign(this, { surVoix, surParle, surImage });
+  constructor({ surVoix, surParle, surImage, surNouveau = () => {} }) {
+    Object.assign(this, { surVoix, surParle, surImage, surNouveau });
     this.prochain = 0;
     this.echecs = 0;
   }
@@ -212,6 +217,7 @@ export class Reception {
       });
       salle.on(RoomEvent.TrackMuted, (pub) => { if (valable() && micro(pub)) this.surParle(false); });
       salle.on(RoomEvent.TrackUnmuted, (pub) => { if (valable() && micro(pub)) this.surParle(true); });
+      salle.on(RoomEvent.DataReceived, () => { if (valable()) this.surNouveau(); });
       salle.on(RoomEvent.Disconnected, () => { if (valable()) this.rater(); });
       await salle.connect(acces.url, acces.token);
       if (!valable()) { void salle.disconnect(); return; }

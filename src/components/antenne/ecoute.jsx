@@ -47,6 +47,8 @@ export default function Ecoute({ lang }) {
       surVoix: (flux) => l.brancherVoix(flux),
       surParle: (oui) => { l.parle = oui; setParle(oui); },
       surImage: setCamera,
+      // Un court délai au hasard évite que tout le public demande au même instant.
+      surNouveau: () => setTimeout(() => s.lire(), Math.random() * 250),
     });
     // Le titre affiché suit l'horloge, même quand l'auditeur n'écoute pas encore.
     const montrer = () => {

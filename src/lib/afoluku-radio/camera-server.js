@@ -24,10 +24,10 @@ export async function cameraState() {
         return row ? { session: row.session } : null;
     } catch (error) { if (error.code === '42P01') return null; throw error; }
 }
-export async function cameraToken(session, publish = false) {
+export async function cameraToken(session, publish = false, messages = false) {
     requireCameraConfig();
     const token = new AccessToken(reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { identity: publish ? `studio-${session}` : `viewer-${crypto.randomUUID()}`, ttl: '5m' });
-    token.addGrant({roomJoin:true,room:`afoluku-${session}`,canPublish:publish,canSubscribe:!publish,canPublishData:false,...(publish?{canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE]}:{})});
+    token.addGrant({roomJoin:true,room:`afoluku-${session}`,canPublish:publish,canSubscribe:!publish,canPublishData:publish && messages,...(publish?{canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE]}:{})});
     return { url:reglage('LIVEKIT_URL'), token:await token.toJwt(), session };
 }
 export async function removeCameraRoom(session) {

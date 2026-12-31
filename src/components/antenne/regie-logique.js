@@ -103,6 +103,7 @@ export default class RegieLogique extends Component {
     enr: false,
     sec: 0,
     recs: [],
+    casque: false,
     avantCam: true,
     retour: '',
     auditeurs: 0,
@@ -300,6 +301,7 @@ export default class RegieLogique extends Component {
         if (retour !== this.state.retour) this.setState({ retour });
       },
     });
+    this.lecteur.silence = !this.state.casque;
     this.emission = new Emission({
       surEtat: (relais) => this.setState({ relais }),
       surCoupure: (ailleurs) => {
@@ -374,6 +376,7 @@ export default class RegieLogique extends Component {
       else this.fermerDirect();
     }
     if (change('parle')) this.emission.parler(this.state.parle);
+    if (change('casque')) this.lecteur.silence = !this.state.casque;
     if (change('v')) this.emission.regler(this.state.v[0] / 100);
     if (['prev', 'camera', 'direct', 'video', 'ecran', 'avantCam', 'flux'].some(change)) this.suivreCamera();
   }
@@ -664,6 +667,7 @@ export default class RegieLogique extends Component {
       const d = await r.json();
       if (r.ok) {
         this.revision = d.revision;
+        this.emission.prevenir();
         if (this.avisEnvoi) this.setState({ avis: '' });
         this.avisEnvoi = false;
       } else if (r.status === 423) this.setState({ occupee: true });
@@ -1706,6 +1710,8 @@ export default class RegieLogique extends Component {
       bEtat: P === 'Caméra' && s.bAnt ? 'À l’antenne : ' + s.bAnt.haut : P === 'Caméra' ? 'Aucune bande à l’antenne' : 'Ta caméra n’est pas à l’antenne',
       bEtatC: P === 'Caméra' && s.bAnt ? jaune : '#D6D7E0',
       volDir: s.volDir,
+      casque: s.casque,
+      casqueBascule: () => set({ casque: !s.casque }),
       volDirNom: s.volDir ? s.volDir + ' %' : 'Coupé',
       reglerDir: (e) => set({ volDir: +e.target.value }),
       dirEtat: !lit && !s.trLit ? 'Volume normal' : s.volDir ? 'Baissé à ' + s.volDir + ' %' : 'Coupé',

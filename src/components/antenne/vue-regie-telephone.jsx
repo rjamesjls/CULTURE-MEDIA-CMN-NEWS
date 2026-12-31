@@ -1254,6 +1254,13 @@ export default function VueRegieTelephone({ v }) {
                     />
                     <span style={{ flex: '0 0 50px', textAlign: 'right' }}>{v.volDirNom}</span>
                   </label>
+                  <label className="casque">
+                    <input type="checkbox" checked={v.casque} onChange={v.casqueBascule} />
+                    <span>
+                      <b>J’ai un casque</b>
+                      Sans casque, le retour se coupe quand tu parles, pour éviter l’écho.
+                    </span>
+                  </label>
                 </div>
               </>
             )}

@@ -23,7 +23,7 @@ export async function POST(req) {
       await admin();
       check(typeof data.appareil === 'string', 'Appareil inconnu.');
       if (autreRegie(await ligne(), data.appareil)) throw new ApiError(423, 'La régie est ouverte sur un autre appareil.');
-      return json(await cameraToken(SALLE, true));
+      return json(await cameraToken(SALLE, true, true));
     }
     check(data.action === 'ecouter', 'Action inconnue.');
     if (req.headers.get('sec-fetch-site') === 'cross-site') throw new ApiError(403, 'Origine de la requête refusée.');

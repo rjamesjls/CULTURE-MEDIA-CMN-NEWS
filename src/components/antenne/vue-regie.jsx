@@ -1420,6 +1420,13 @@ export default function VueRegie({ v }) {
                   />
                   <span style={{ flex: '0 0 56px', textAlign: 'right' }}>{v.volDirNom}</span>
                 </label>
+                <label className="casque">
+                  <input type="checkbox" checked={v.casque} onChange={v.casqueBascule} />
+                  <span>
+                    <b>J’ai un casque</b>
+                    Sans casque, le retour se coupe quand tu parles, pour éviter l’écho.
+                  </span>
+                </label>
                 <div style={{ fontSize: '15px', color: '#D6D7E0' }}>Pour toi seulement : le public entend toujours le direct normalement.</div>
               </div>
             </div>

@@ -4,7 +4,7 @@ import { situer, dansLeFichier, estBip, passages } from './programme';
 
 const SILENCE = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
 const PREPARER = 15; // secondes avant la fin pour charger le titre suivant
-const ECART = 1.2; // décalage toléré avant de se recaler
+const ECART = 0.7; // décalage toléré avant de se recaler
 const adresse = (id) => `/api/afoluku-radio/audio/${id}`;
 const cleDe = (t) => `${t.uid}:${t.tours || 0}`;
 const borner = (v) => Math.max(0, Math.min(1, v));
@@ -164,7 +164,8 @@ export class Lecteur {
     this.pistes.forEach((p) => { if (p.cle && !cles.has(p.cle)) this.liberer(p); });
 
     // `parle` vient du relais chez l'auditeur (immédiat), du programme dans la régie.
-    const cible = this.baisse * ((this.parle ?? prog.parle) ? 0.15 : 1);
+    // `silence` : dans la régie sans casque, les haut-parleurs se taisent quand le micro est ouvert.
+    const cible = this.baisse * ((this.parle ?? prog.parle) ? (this.silence ? 0 : 0.15) : 1);
     this.efface = appareilApple() && cible < 0.5; // iPhone : volume non réglable, la musique se tait
     if (this.voixGain) this.voixGain.gain.value = this.volume;
     this.niveau += (cible - this.niveau) * 0.35;
@@ -215,6 +216,10 @@ export class Lecteur {
         const vise = v.x + (coupe ? 0 : p.avance);
         el.currentTime = v.titre && vise > v.titre.total - 1 ? v.x : vise;
       }
+      // Petit écart : on rattrape sans coupure, en jouant à peine plus vite ou moins vite.
+      const reste = v.x - el.currentTime;
+      const vitesse = Math.abs(reste) > 0.04 && Math.abs(reste) < 13 ? 1 + Math.max(-0.05, Math.min(0.05, reste * 0.15)) : 1;
+      if (Math.abs(el.playbackRate - vitesse) > 0.004) el.playbackRate = vitesse;
     }
     if (el.paused && !el.ended) {
       el.play()?.then(() => { this.bloque = false; }).catch((e) => { if (e.name === 'NotAllowedError') this.bloque = true; });
