@@ -54,6 +54,22 @@ r = await corriger({ id: B, nom: 'Breaking 2', artiste: 'YoungBoss', sorte: 'mus
 assert.equal(r.data.bibliotheque.find((t) => t.id === B).artiste, 'YoungBoss');
 assert.equal((await corriger({ id: B, nom: ' ', artiste: '', sorte: 'music' })).status, 400);
 assert.equal((await postgres.query('SELECT title FROM afoluku_radio.tracks WHERE id=$1', [B])).rows[0].title, 'BREAKING 2', 'la radio actuelle garde son titre');
+// Compteur d'auditeurs.
+const auditeurs = await import('../../src/app/api/antenne/auditeurs/route.js');
+const signe = async (viewerId, sessionId, sequence, active, entetes = {}) => (await auditeurs.POST(new Request('https://afolukutv.test/api/antenne/auditeurs', { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify({ viewerId, sessionId, sequence, active }) }))).status;
+const nombre = async () => (await poster({ action: 'presence', appareil: 'appareil-un' })).data.auditeurs;
+const enCours = (await charger('appareil-un')).data;
+await poster({ action: 'enregistrer', appareil: 'appareil-un', revision: enCours.revision, programme: { ...enCours.programme, debut: now, pause: 0, boucle: 1 } });
+const [v1, v2, s1, s2, s3] = Array.from({ length: 5 }, () => crypto.randomUUID());
+assert.equal(await nombre(), 0);
+assert.equal(await signe(v1, s1, 1, true), 200); await signe(v1, s2, 1, true); await signe(v2, s3, 1, true);
+assert.equal(await nombre(), 2, 'deux onglets de la même personne comptent une fois');
+await signe(v2, s3, 3, false); await signe(v2, s3, 2, true);
+assert.equal(await nombre(), 1, 'un message en retard ne ramène pas un auditeur parti');
+assert.equal(Number((await postgres.query('SELECT count(*) n FROM afoluku_radio.listener_sessions WHERE active=1')).rows[0].n), 0, 'la radio actuelle ne compte pas ces auditeurs');
+assert.equal(await signe('x', s1, 2, true), 400); assert.equal(await signe(v1, s1, 2, true, { origin: 'https://ailleurs.test' }), 403);
+now += 46000;
+assert.equal(await nombre(), 0, 'sans signe de vie, l’auditeur est parti');
 Date.now = heure;
 console.log('API antenne : ok');
 await postgres.close();

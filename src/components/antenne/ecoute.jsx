@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Suivi } from '@/lib/antenne/suivi';
 import { Lecteur } from '@/lib/antenne/lecteur';
+import { ListenerPresence, listenerId } from '@/lib/afoluku-radio/listener-presence';
 import { imagePublique, situer } from '@/lib/antenne/programme';
 
 const BARRES = 30;
@@ -17,6 +18,7 @@ export default function Ecoute({ lang }) {
   const [volume, setVolume] = useState(80);
   const suivi = useRef(null);
   const lecteur = useRef(null);
+  const ecoute = useRef(false);
   const ecran = useRef(null);
   const barres = useRef([]);
 
@@ -37,7 +39,18 @@ export default function Ecoute({ lang }) {
     };
     s.surChangement = montrer;
     s.demarrer();
-    const horloge = setInterval(montrer, 500);
+    // Compteur de la régie : seuls comptent ceux qui ont vraiment lancé le son.
+    const presence = new ListenerPresence(listenerId(), '/api/antenne/auditeurs');
+    const signaler = () => presence.report(ecoute.current && !!s.programme && !s.programme.pause && !!situer(s.programme, s.maintenant()));
+    // Page fermée : sendBeacon part même quand le navigateur coupe tout le reste.
+    const partir = () => {
+      if (!presence.active) return;
+      presence.active = false;
+      const depart = { viewerId: presence.viewerId, sessionId: presence.sessionId, sequence: ++presence.sequence, active: false };
+      navigator.sendBeacon('/api/antenne/auditeurs', new Blob([JSON.stringify(depart)], { type: 'application/json' }));
+    };
+    addEventListener('pagehide', partir);
+    const horloge = setInterval(() => { montrer(); signaler(); }, 500);
     const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let image;
     const dessiner = () => {
@@ -46,8 +59,10 @@ export default function Ecoute({ lang }) {
       barres.current.forEach((b, i) => { if (b) b.style.height = `${(v ? 6 + 94 * v[i] : repos(i)).toFixed(1)}%`; });
     };
     if (!calme) dessiner();
-    return () => { s.arreter(); l.detruire(); clearInterval(horloge); cancelAnimationFrame(image); };
+    return () => { removeEventListener('pagehide', partir); partir(); s.arreter(); l.detruire(); clearInterval(horloge); cancelAnimationFrame(image); };
   }, []);
+
+  useEffect(() => { ecoute.current = joue; }, [joue]);
 
   const clip = vue.image === 'Clip';
   const visible = video && clip;

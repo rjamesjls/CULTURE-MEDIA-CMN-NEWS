@@ -18,7 +18,7 @@ export class ListenerPresence {
     sequence = 0;
     active = false;
     sentAt = 0;
-    constructor(viewerId) { this.viewerId = viewerId; }
+    constructor(viewerId, url = '/api/afoluku-radio/listeners') { this.viewerId = viewerId; this.url = url; }
     async report(active, now = Date.now(), force = false) {
         if (!force && active === this.active && (!active || now - this.sentAt < 15000))
             return;
@@ -26,7 +26,7 @@ export class ListenerPresence {
         this.sentAt = now;
         const sequence = ++this.sequence;
         try {
-            const response = await fetch('/api/afoluku-radio/listeners', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            const response = await fetch(this.url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ viewerId: this.viewerId, sessionId: this.sessionId, sequence, active }), keepalive: true, signal: AbortSignal.timeout(7000) });
             if (!response.ok)
                 throw new Error('Presence unavailable');

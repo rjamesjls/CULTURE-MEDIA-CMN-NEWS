@@ -324,6 +324,36 @@ export default function VueRegie({ v }) {
             Régie
           </h1>
           <div style={{ fontWeight: '600', fontSize: '18px' }}>{v.statut}</div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              minHeight: '36px',
+              padding: '0 14px',
+              borderRadius: '10px',
+              background: '#030304',
+              color: '#FFFFFF',
+              fontWeight: '600',
+              fontSize: '18px',
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ flex: 'none' }}
+            >
+              <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z" />
+            </svg>
+            {v.auditeurs}
+          </div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <Link

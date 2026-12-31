@@ -76,6 +76,7 @@ export default class RegieLogique extends Component {
     regB: false,
     monitor: false,
     retour: '',
+    auditeurs: 0,
     direct: false,
     camera: false,
     video: true,
@@ -357,6 +358,7 @@ export default class RegieLogique extends Component {
           pret: true,
           panne: '',
           occupee: d.occupee,
+          auditeurs: d.auditeurs,
           biblio: d.bibliotheque,
           jingles: jinglesDe(d.bibliotheque),
           cours: titres[0] || RIEN,
@@ -439,7 +441,7 @@ export default class RegieLogique extends Component {
     try {
       const d = await api('/api/antenne/regie', 'POST', { action: 'presence', appareil: this.appareil, prendre: !!prendre });
       if (prendre) return this.charger(true);
-      if (d.occupee !== this.state.occupee) this.setState({ occupee: d.occupee });
+      if (d.occupee !== this.state.occupee || d.auditeurs !== this.state.auditeurs) this.setState({ occupee: d.occupee, auditeurs: d.auditeurs });
       if (d.revision > this.revision && !this.aPublier && !this.enCours) this.charger(true);
     } catch {
       /* L'envoi suivant signalera la panne. */
@@ -1708,6 +1710,7 @@ export default class RegieLogique extends Component {
         },
         retirer: () => set({ file: s.file.filter((x) => x.id !== t.id) }),
       })),
+      auditeurs: `${s.auditeurs} auditeur${s.auditeurs > 1 ? 's' : ''}`,
       pret: PRET,
       sansSon: PRET.voix ? 'Musique arrêtée : le public n’entend que ton micro.' : 'Musique arrêtée : le public n’entend plus rien.',
       pistes: [{ nom: 'Musique', id: 'piste-musique', v: s.v[1], regler: (e) => set({ v: [100, +e.target.value, 100] }) }],

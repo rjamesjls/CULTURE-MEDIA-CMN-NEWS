@@ -33,17 +33,37 @@ export default function VueRegieTelephone({ v }) {
           gap: '12px',
         }}
       >
-        <div
-          style={{
-            fontFamily: 'Montserrat, sans-serif',
-            fontWeight: '900',
-            fontStyle: 'italic',
-            fontSize: '28px',
-            lineHeight: '1.1',
-            letterSpacing: '-0.04em',
-          }}
-        >
-          {v.statut}
+        <div style={{ minWidth: '0' }}>
+          {' '}
+          <div
+            style={{
+              fontFamily: 'Montserrat, sans-serif',
+              fontWeight: '900',
+              fontStyle: 'italic',
+              fontSize: '28px',
+              lineHeight: '1.1',
+              letterSpacing: '-0.04em',
+            }}
+          >
+            {v.statut}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginTop: '4px', fontWeight: '600', fontSize: '16px' }}>
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ flex: 'none' }}
+            >
+              <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z" />
+            </svg>
+            {v.auditeurs}
+          </div>
         </div>
         {v.pret.voix && (
           <>
