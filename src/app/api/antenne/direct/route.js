@@ -1,5 +1,6 @@
 import { admin, body, handle, json, ApiError, check } from '@/lib/afoluku-radio/server';
 import { cameraToken, etatRelais, jetonInvite, sortirInvite } from '@/lib/afoluku-radio/camera-server';
+import { monter, terminer } from '@/lib/antenne/demandes';
 import { autreRegie, ligne, pourLePublic, regiePresente } from '@/lib/antenne/serveur';
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,8 @@ export async function POST(req) {
     if (data.action === 'sortir') {
       await admin();
       check(typeof data.identite === 'string' && /^invite-[\w-]{36}$/.test(data.identite), 'Invité inconnu.');
+      // D'abord fermer la demande, sinon l'appel pourrait revenir.
+      await terminer(data.identite);
       await sortirInvite(SALLE, data.identite);
       return json({ ok: true });
     }
@@ -39,8 +42,10 @@ export async function POST(req) {
       if (!regiePresente(r) || !r.reglages.coulisses) throw new ApiError(425, 'L’animateur n’est pas encore là.');
       return json(await jetonInvite(SALLE, nom));
     }
-    check(data.action === 'ecouter', 'Action inconnue.');
+    check(['ecouter', 'monter'].includes(data.action), 'Action inconnue.');
     if (req.headers.get('sec-fetch-site') === 'cross-site') throw new ApiError(403, 'Origine de la requête refusée.');
+    // Auditeur accepté par la régie.
+    if (data.action === 'monter') return json(await monter(data.demande, SALLE));
     if (!pourLePublic(await ligne()).direct) throw new ApiError(409, 'Pas de direct en ce moment.');
     return json(await cameraToken(SALLE, false));
   });

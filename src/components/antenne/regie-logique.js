@@ -4,7 +4,7 @@ import { Component } from 'react';
 import { api } from '@/lib/afoluku-radio/audio';
 import { analyzeWaveform, fileMime } from '@/lib/afoluku-radio/track-media';
 import { uploadRadioFile } from '@/lib/afoluku-radio/upload';
-import { INVITES_MAX, veutClip, veutInvite, programmeVide, situer } from '@/lib/antenne/programme';
+import { INVITES_MAX, nomsEnAudio, veutClip, veutInvite, programmeVide, situer } from '@/lib/antenne/programme';
 import { placeClip } from './plateau';
 import { Lecteur } from '@/lib/antenne/lecteur';
 import { texteImage, vocalEnCours } from '@/lib/antenne/public';
@@ -51,6 +51,7 @@ const DIFFUSE = [
   'vocal',
   'sondage',
   'recevoir',
+  'monter',
 ];
 const MEMO = ['invitation', 'coulisses', 'scenes', 'sAnt', 'listeB', 'bs', 'volPre', 'volDir'];
 // Assez long pour ne pas se deviner.
@@ -122,6 +123,8 @@ export default class RegieLogique extends Component {
     msgVus: 0, // date du dernier message déjà vu
     msgEcoute: null, // vocal écouté au casque
     recevoir: true,
+    monter: true, // le public peut demander à monter
+    demandes: [],
     vocal: null, // vocal passé à l'antenne
     sondage: null,
     votes: [],
@@ -673,13 +676,13 @@ export default class RegieLogique extends Component {
   }
   // ---- Messages du public
   async releverMessages(force) {
-    const s = this.state, ouvert = s.tel ? s.vue === 'Messages' : s.bas === 'Messages';
+    const s = this.state, ouvert = ['Messages', 'Invités'].includes(s.tel ? s.vue : s.bas);
     if (!s.pret || s.occupee || document.hidden && !s.direct || this.releve || !(force || s.direct || s.sondage || ouvert)) return;
     this.releve = true;
     try {
       const d = await api('/api/antenne/messages');
       if (this.parti) return;
-      this.setState({ msgs: d.messages, msgAbsent: !!d.absent, reactions: d.reactions || {}, votes: d.votes || [] });
+      this.setState({ msgs: d.messages, msgAbsent: !!d.absent, reactions: d.reactions || {}, votes: d.votes || [], demandes: d.demandes || [] });
       this.voirMessages();
     } catch { /* prochain passage dans quatre secondes */ } finally { this.releve = false; }
   }
@@ -713,9 +716,10 @@ export default class RegieLogique extends Component {
   valsMessages() {
     const s = this.state, set = (x) => this.setState(x);
     const v = vocalEnCours({ vocal: s.vocal, direct: s.direct }, this.maintenant());
+    const enAudio = nomsEnAudio({ direct: s.direct, montage: s.montage, invites: s.plateau }, s.camera && s.video && !s.ecran ? 'Caméra' : '');
     return {
       absent: s.msgAbsent, ouverts: s.recevoir, direct: s.direct, reactions: s.reactions, sondage: s.sondage, votes: s.votes,
-      vocal: v && v.x >= 0 ? v.nom : null,
+      vocal: v && v.x >= 0 ? `Vocal de ${v.nom}` : (enAudio && `En audio : ${enAudio}`) || null,
       nouveaux: s.msgs.filter((m) => m.cree > s.msgVus && m.etat === 'nouveau').length,
       basculer: () => set({ recevoir: !s.recevoir }),
       vider: () => window.confirm('Effacer tous les messages du public ?') && this.agirMessage('vider'),
@@ -793,6 +797,7 @@ export default class RegieLogique extends Component {
       logo: s.logo,
       mention: s.mention,
       messages: s.recevoir,
+      monter: s.monter,
       vocal: s.vocal,
       sondage: s.sondage,
     };
@@ -870,6 +875,7 @@ export default class RegieLogique extends Component {
           logo: prog.logo,
           mention: prog.mention,
           recevoir: prog.messages !== false,
+          monter: prog.monter !== false,
           vocal: prog.vocal || null,
           sondage: prog.sondage || null,
           ...(silencieux ? { edit: null, pre: null, trOuv: null } : {}),
@@ -1640,7 +1646,8 @@ export default class RegieLogique extends Component {
   renderVals() {
     const s = this.state,
       set = (x) => this.setState(x),
-      msg = this.valsMessages();
+      msg = this.valsMessages(),
+      attend = s.monter ? s.demandes.filter((x) => x.etat === 'attente').length : 0;
     const noir = '#030304',
       blanc = '#FFFFFF',
       jaune = '#FCC817',
@@ -1710,7 +1717,7 @@ export default class RegieLogique extends Component {
     const dP = (sc?.defile || '').trim();
     const nomDe = (x) => s.nomsInvites[x.id] ?? x.nom;
     // Preview montre exactement qui passera : ceux déjà à l'antenne, sinon tous ceux des coulisses.
-    const regleDe = (x) => ({ id: x.id, nom: nomDe(x), micro: !s.microsCoupes[x.id], volume: 100 });
+    const regleDe = (x) => ({ id: x.id, nom: nomDe(x), micro: !s.microsCoupes[x.id], volume: 100, ...(x.audio ? { audio: true } : {}) });
     const plateauP = veutInvite(mP) && !s.plateau.length ? s.invites.slice(0, INVITES_MAX).map(regleDe) : s.plateau;
     const sansInvite = veutInvite(mP) && !plateauP.length;
     const avecClip = veutClip(mP);
@@ -1729,7 +1736,7 @@ export default class RegieLogique extends Component {
     const vuesDe = (liste) =>
       liste.map((x) => {
         const la = s.invites.find((y) => y.id === x.id);
-        return { id: x.id, nom: x.nom, flux: fluxDe(la) };
+        return { id: x.id, nom: x.nom, audio: x.audio, flux: fluxDe(la) };
       });
     const pInvites = sansInvite ? [{ id: 'attendu', nom: 'Invité', flux: null, vide: 'Ton invité' }] : vuesDe(plateauP),
       aInvites = vuesDe(s.plateau);
@@ -2004,6 +2011,24 @@ export default class RegieLogique extends Component {
               set({ montage: { ...s.montage, ...x }, scenes: s.scenes.map((y) => (y.id === s.sAnt ? { ...y, ...x } : y)) });
             }
           : null,
+      // ---- Demandes du public
+      monter: s.monter,
+      monterAbsent: s.msgAbsent,
+      monterBascule: () => set({ monter: !s.monter }),
+      demandes: s.demandes.filter((x) => x.etat === 'acceptee' || s.monter).map((x) => ({
+        ...x,
+        possible: s.invites.length < INVITES_MAX,
+        accepter: () => {
+          set({ coulisses: true, invitation: s.invitation || lienNeuf(), demandes: s.demandes.map((y) => (y.id === x.id ? { ...y, etat: 'acceptee' } : y)) });
+          this.agirMessage('accepter', x.id);
+        },
+        refuser: () => { set({ demandes: s.demandes.filter((y) => y.id !== x.id) }); this.agirMessage('refuser', x.id); },
+        bloquer: () => {
+          if (!window.confirm(`Bloquer ${x.nom} ? Ses demandes et ses messages n’arriveront plus pendant 30 jours.`)) return;
+          set({ demandes: s.demandes.filter((y) => y.id !== x.id) });
+          this.agirMessage('bloquerDemande', x.id);
+        },
+      })),
       // ---- Invités
       coulisses: s.coulisses,
       ouvrirCoulisses: () => set({ coulisses: true, invitation: s.invitation || lienNeuf() }),
@@ -2039,6 +2064,7 @@ export default class RegieLogique extends Component {
           son: x.son,
           muet: x.muet,
           flux: fluxDe(x),
+          audio: x.audio,
           antenne,
           micro,
           sonne: micro && !x.muet,
@@ -2693,7 +2719,7 @@ export default class RegieLogique extends Component {
       bas: s.bas,
       ongletsBas: [
         ['Musique', 'Musique'],
-        ['Invités', s.invites.length ? `Invités (${s.invites.length})` : 'Invités'],
+        ['Invités', attend ? `Invités, ${attend} demande${attend > 1 ? 's' : ''}` : s.invites.length ? `Invités (${s.invites.length})` : 'Invités'],
         ['Messages', msg.nouveaux ? `Messages (${msg.nouveaux})` : 'Messages'],
         ['Scène', 'Modifier la scène'],
         ['Bandes', 'Bandes et logo'],
@@ -2705,7 +2731,7 @@ export default class RegieLogique extends Component {
         d: ONGLETS[n],
         actif: s.vue === n,
         c: s.vue === n ? jaune : '#D6D7E0',
-        plus: n === 'Messages' ? msg.nouveaux : 0,
+        plus: n === 'Messages' ? msg.nouveaux : n === 'Invités' ? attend : 0,
         aller: () => { set({ vue: n }); if (n === 'Messages') this.releverMessages(true); },
       })),
       vA: s.vue === 'Antenne',

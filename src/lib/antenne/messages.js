@@ -5,23 +5,23 @@ import { ApiError, bucket, check, db } from '@/lib/afoluku-radio/server';
 import { ligne, pourLePublic } from './serveur';
 import { DEBIT, EMOJIS, TEXTE_MAX, VOCAL_MAX } from './public';
 
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const JOUR = 86400000, GARDE = 7 * JOUR, BLOCAGE = 30 * JOUR, FENETRE = 10 * 60000;
 const PLACE = 100 * 1024 * 1024;
 export const chemin = (id) => `messages/${id}`;
 const M = 'afoluku_radio.messages', V = 'afoluku_radio.sondage_votes', R = 'afoluku_radio.reactions';
 // Tant que les tables n'existent pas dans la base, la radio marche comme avant.
-const absente = (e) => e?.code === '42P01';
-const visiteurValide = (v) => { check(typeof v === 'string' && UUID.test(v), 'Identifiant invalide.'); return v; };
+export const absente = (e) => e?.code === '42P01';
+export const visiteurValide = (v) => { check(typeof v === 'string' && UUID.test(v), 'Identifiant invalide.'); return v; };
 // Caractères invisibles retirés : ils servent à casser l'affichage.
-const ecrit = (v, max) => String(v ?? '').replace(/[\p{Cc}\p{Cs}\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+export const ecrit = (v, max) => String(v ?? '').replace(/[\p{Cc}\p{Cs}\u200B-\u200F\u202A-\u202E\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
-async function enDirect() {
+export async function enDirect() {
   const p = pourLePublic(await ligne());
   if (!p.direct) throw new ApiError(409, 'L’émission en direct est finie. Reviens au prochain direct.');
   return p;
 }
-async function essayer(travail) {
+export async function essayer(travail) {
   try { return await travail(); } catch (e) { if (absente(e)) throw new ApiError(503, 'Les messages ne sont pas encore ouverts.'); throw e; }
 }
 
@@ -42,7 +42,14 @@ async function menage(t) {
 }
 
 // L'adresse n'est jamais gardée : seulement une empreinte qui change chaque jour, pour freiner les abus.
-const empreinte = (ip, t) => createHash('sha256').update(`${ip}|${Math.floor(t / JOUR)}|${process.env.SUPABASE_SERVICE_ROLE_KEY || ''}`).digest('hex').slice(0, 32);
+export const empreinte = (ip, t) => createHash('sha256').update(`${ip}|${Math.floor(t / JOUR)}|${process.env.SUPABASE_SERVICE_ROLE_KEY || ''}`).digest('hex').slice(0, 32);
+
+export const estBloque = async (visiteur) => !!(await db().prepare(`SELECT 1 AS oui FROM ${M} WHERE visiteur=? AND sorte='bloque' LIMIT 1`).bind(visiteur).first());
+// Efface tout ce que cette personne a envoyé et ignore la suite pendant trente jours.
+export async function bloquerVisiteur(visiteur) {
+  await retirer((await db().prepare(`SELECT id,sorte FROM ${M} WHERE visiteur=? AND sorte<>'bloque'`).bind(visiteur).all()).results);
+  await db().prepare(`INSERT INTO ${M}(id,visiteur,origine,sorte,nom,cree) VALUES(?,?,'','bloque','',?)`).bind(crypto.randomUUID(), visiteur, Date.now()).run();
+}
 
 export function recevoir({ visiteur, sorte, nom, pour, texte, son, ip }) {
   return essayer(async () => {
@@ -134,12 +141,7 @@ export const agir = {
   async passe({ id }) { await db().prepare(`UPDATE ${M} SET etat='passe' WHERE id=?`).bind((await trouver(id)).id).run(); },
   async effacer({ id }) { await retirer([await trouver(id)]); },
   async vider() { await retirer((await db().prepare(`SELECT id,sorte FROM ${M} WHERE sorte<>'bloque' LIMIT 1500`).all()).results); },
-  // Efface tout ce que cette personne a envoyé et ignore la suite pendant trente jours.
-  async bloquer({ id }) {
-    const m = await trouver(id);
-    await retirer((await db().prepare(`SELECT id,sorte FROM ${M} WHERE visiteur=? AND sorte<>'bloque'`).bind(m.visiteur).all()).results);
-    await db().prepare(`INSERT INTO ${M}(id,visiteur,origine,sorte,nom,cree) VALUES(?,?,'','bloque','',?)`).bind(crypto.randomUUID(), m.visiteur, Date.now()).run();
-  },
+  async bloquer({ id }) { await bloquerVisiteur((await trouver(id)).visiteur); },
 };
 export async function sonDuMessage(id, regie) {
   check(typeof id === 'string' && UUID.test(id), 'Message inconnu.');

@@ -28,7 +28,7 @@ export default function Plateau({ montage, camera, invites = [], clip = false, v
         const nom = invite ? invite.nom : seul && montage?.type !== 'Duo' ? '' : montage?.nom;
         return (
           <figure key={k.quoi} className="case" style={style} data-cadre={k.cadre ? 'oui' : 'non'} data-petit={k.petit ? 'oui' : 'non'}>
-            {invite ? invite.image || <span className="case-vide" style={{ fontSize: `${k.nom}cqw` }}>{invite.vide || 'Caméra coupée'}</span> : camera}
+            {invite ? invite.image || <span className="case-vide" style={{ fontSize: `${k.nom}cqw` }}>{invite.vide || (invite.audio ? 'En audio' : 'Caméra coupée')}</span> : camera}
             {nom && <figcaption style={{ fontSize: `${k.nom}cqw`, bottom: `${k.nom * 0.63 + (k.bas ? (vertical ? 11 : 6) : 0)}cqw` }}>{nom}</figcaption>}
           </figure>
         );

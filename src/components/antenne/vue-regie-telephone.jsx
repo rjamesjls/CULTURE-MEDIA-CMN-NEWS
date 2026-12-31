@@ -12,7 +12,7 @@ import Habillage from './habillage';
 import Messages from './messages';
 import Reactions from './reactions';
 import EditeurScene from './editeur-scene';
-import Invites, { MicrosInvites } from './invites';
+import Invites, { DemandeRapide, MicrosInvites } from './invites';
 
 export default function VueRegieTelephone({ v }) {
   return (
@@ -776,7 +776,7 @@ export default function VueRegieTelephone({ v }) {
                     <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: v.vFond }}></span>
                   </span>
                 </button>
-                <MicrosInvites v={v} />
+              <MicrosInvites v={v} />
                 {v.inverser && (
                   <button type="button" className="micro-invite" data-inverser="" onClick={v.inverser}>
                     <span>Image dans l’image</span>
@@ -2593,6 +2593,7 @@ export default function VueRegieTelephone({ v }) {
           </div>
         </>
       )}
+      {!v.vI && <div className="demandes-tel"><DemandeRapide v={v} /></div>}
       <ScenesDirect v={v} />
       {v.pret.voix && (
         <button

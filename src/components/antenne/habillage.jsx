@@ -9,7 +9,7 @@ export default function Habillage({ bande, defile, mention, logo, vocal, sondage
         // eslint-disable-next-line @next/next/no-img-element
         <div className="hab-logo"><img src="/antenne/logo-noir.png" alt="Logo AFOLUKU" /></div>
       )}
-      {vocal && <div className="hab-vocal">Vocal de {vocal}</div>}
+      {vocal && <div className="hab-vocal">{vocal}</div>}
       {sondage && <div className="hab-sondage"><b>{colle(sondage.question)}</b>{parts(sondage.choix, votes).liste.map((c, i) => <div key={i}><i style={{ width: `${c.part}%` }} /><span>{c.nom}</span><span>{c.part} %</span></div>)}</div>}
       {ancien && <div className="hab-bande hab-defile"><b>{bande.haut}</b><div><span className="df">{bande.bas}</span></div></div>}
       {bande?.haut && !ancien && (

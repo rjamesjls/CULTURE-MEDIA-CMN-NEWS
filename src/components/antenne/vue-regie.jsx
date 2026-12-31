@@ -13,7 +13,7 @@ import Habillage from './habillage';
 import Messages from './messages';
 import Reactions from './reactions';
 import EditeurScene from './editeur-scene';
-import Invites, { MicrosInvites } from './invites';
+import Invites, { DemandeRapide, MicrosInvites } from './invites';
 
 export default function VueRegie({ v }) {
   const habillage = (
@@ -1030,6 +1030,7 @@ export default function VueRegie({ v }) {
                 </span>
               </button>
 
+              <DemandeRapide v={v} />
               <MicrosInvites v={v} />
               {v.inverser && (
                 <button type="button" className="micro-invite" data-inverser="" onClick={v.inverser}>

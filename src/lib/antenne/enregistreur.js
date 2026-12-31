@@ -2,7 +2,7 @@
 // Rien ne passe par un serveur ; les fichiers vont dans les téléchargements de l'animateur.
 import { Lecteur, appareilApple } from './lecteur';
 import { parts, vocalEnCours } from './public';
-import { geometrie, imagePublique, situer } from './programme';
+import { geometrie, nomsEnAudio, imagePublique, situer } from './programme';
 
 const L = 1280, H = 720;
 const VIDEO = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'];
@@ -106,7 +106,8 @@ export class Enregistreur {
     if (vue === 'Caméra' && p.bande?.haut) { c.save(); if (p.defile) c.translate(0, -77); this.bande(p.bande); c.restore(); }
     if (p.defile) this.ligne(p.defile);
     const v = vocalEnCours(p, this.maintenant(), 0);
-    if (v) this.vocal(v.nom);
+    const audio = nomsEnAudio(p, vue);
+    if (v || audio) this.vocal(v ? `Vocal de ${v.nom}` : `En audio : ${audio}`);
     if (vue !== 'Onde' && p.sondage?.image) this.sondage(p.sondage, d.votes);
     if (vue !== 'Onde' && p.direct && p.mention !== 'Aucune') this.mention(p.mention);
     if (vue !== 'Onde' && vue !== 'Écran' && p.logo) this.logo();
@@ -267,8 +268,8 @@ export class Enregistreur {
     }
   }
 
-  vocal(nom) {
-    const { c } = this, t = `Vocal de ${nom}`;
+  vocal(t) {
+    const { c } = this;
     c.font = `800 37px ${POLICE}`;
     const l = Math.min(768, c.measureText(t).width + 46);
     c.fillStyle = this.jaune(38, 109, l, 64); c.beginPath(); c.roundRect(38, 109, l, 64, 11); c.fill();

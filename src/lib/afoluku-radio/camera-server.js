@@ -48,14 +48,14 @@ export async function stopCurrentCamera() {
 const serviceSalles = () => new RoomServiceClient(reglage('LIVEKIT_URL').replace(/^ws/, 'http'), reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { requestTimeout: 8 });
 
 /** Invité d'une émission : il publie sa caméra et son micro, mais lui seul décide, avec la régie, qui peut les recevoir. */
-export async function jetonInvite(session, nom) {
+export async function jetonInvite(session, nom, audio = false) {
     requireCameraConfig();
     const salle = `afoluku-${session}`;
     const presents = await serviceSalles().listParticipants(salle).catch(() => []);
     if (presents.filter((p) => p.identity.startsWith('invite-')).length >= INVITES_MAX) throw new ApiError(409, 'Il y a déjà quatre invités. Réessaie dans un instant.');
     const identite = `invite-${crypto.randomUUID()}`;
-    const token = new AccessToken(reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { identity: identite, name: nom, ttl: '5m' });
-    token.addGrant({ roomJoin: true, room: salle, canPublish: true, canSubscribe: true, canPublishData: false, canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE] });
+    const token = new AccessToken(reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { identity: identite, name: nom, ttl: '5m', ...(audio ? { metadata: 'audio' } : {}) });
+    token.addGrant({ roomJoin: true, room: salle, canPublish: true, canSubscribe: true, canPublishData: false, canPublishSources: audio ? [TrackSource.MICROPHONE] : [TrackSource.CAMERA, TrackSource.MICROPHONE] });
     return { url: reglage('LIVEKIT_URL'), token: await token.toJwt(), identite };
 }
 export async function sortirInvite(session, identite) {

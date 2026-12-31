@@ -4,6 +4,7 @@ import { api } from '@/lib/afoluku-radio/audio';
 import { EMOJIS, TEXTE_MAX, VOCAL_MAX, colle, parts } from '@/lib/antenne/public';
 import { Micro } from '@/lib/antenne/voix/studio';
 import MicroIcone from './micro-icone';
+import Monter from './monter';
 
 const memoire = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch { /* navigation privée */ } return ''; };
 
@@ -46,7 +47,7 @@ export function Vote({ sondage, votes, visiteur }) {
 }
 
 /** Réactions, sondage et messages, pendant le direct seulement. `taire(oui)` coupe la radio pendant qu'on parle. */
-export default function Participer({ ouvert, sondage, votes, visiteur, reagir, taire }) {
+export default function Participer({ ouvert, monter, occuper, sondage, votes, visiteur, reagir, taire }) {
   const [sorte, setSorte] = useState('vocal'), [nom, setNom] = useState(() => memoire('afoluku-nom')), [pour, setPour] = useState(''), [texte, setTexte] = useState('');
   const [etape, setEtape] = useState(''), [sec, setSec] = useState(0), [vocal, setVocal] = useState(null); // '', ouverture, rec, calcul, envoi, merci
   const [erreur, setErreur] = useState('');
@@ -104,6 +105,7 @@ export default function Participer({ ouvert, sondage, votes, visiteur, reagir, t
         {EMOJIS.map((x, i) => <button key={x} onClick={() => reagir(x)} aria-label={['J’aime', 'Ça chauffe', 'Bravo', 'Drôle', 'Surpris', 'Fête'][i]}>{x}</button>)}
       </div>
       {sondage && <Vote key={sondage.id} sondage={sondage} votes={votes} visiteur={visiteur} />}
+      <Monter ouvert={monter} visiteur={visiteur} occuper={occuper} />
       {ouvert && (
         <section className="public-message" aria-label="Envoyer un message à la radio">
           <h2>Parle à la radio</h2>

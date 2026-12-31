@@ -160,7 +160,7 @@ export const programmeVide = () => ({
   trDef: { type: 'Fondu', sec: 3 }, jingles: [], musique: 100, volBip: 25,
   direct: false, camera: false, video: true, parle: false,
   bande: null, logo: true, mention: 'Direct',
-  messages: true, vocal: null, sondage: null,
+  messages: true, monter: true, vocal: null, sondage: null,
 });
 
 // « Artiste - Titre (Clip officiel) » -> { artiste, nom }
@@ -215,4 +215,9 @@ export function geometrie(m, { ids, clip, vertical = false, defile = false, band
 export const placer = (k, haut) => ({ position: 'absolute', left: `${k.x}%`, top: `${(100 * k.y) / haut}%`, width: `${k.w}%`, height: `${(100 * k.h) / haut}%` });
 /** Cette image a-t-elle besoin d'un invité ? D'un clip ? */
 export const veutInvite = (m) => !!m && (['Duo', 'Invité'].includes(m.type) || (m.type === 'Incrust' && [m.grand, m.petit].some((x) => x === 'Invités' || x === 'Ensemble')));
+/** Invités en audio à l'antenne qui ne sont dans aucune case de l'image : leur nom s'affiche à part. */
+export function nomsEnAudio(prog, vue) {
+  if (!prog?.direct || (vue === 'Caméra' && veutInvite(prog.montage))) return '';
+  return (prog.invites || []).filter((x) => x.audio && x.micro).map((x) => x.nom).join(', ');
+}
 export const veutClip = (m) => m?.type === 'Incrust' && [m.grand, m.petit].includes('Clip');

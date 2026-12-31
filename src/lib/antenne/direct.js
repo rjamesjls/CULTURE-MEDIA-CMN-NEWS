@@ -83,7 +83,7 @@ export class Emission {
         this.surInvites([...salle.remoteParticipants.values()].filter((x) => x.identity.startsWith('invite-')).map((x) => {
           const pistes = [...x.trackPublications.values()].filter((t) => t.track);
           const de = (genre) => pistes.find((t) => t.kind === genre);
-          return { id: x.identity, nom: x.name || 'Invité', son: de('audio')?.track.mediaStreamTrack || null, image: (!de('video')?.isMuted && de('video')?.track.mediaStreamTrack) || null, muet: !de('audio') || de('audio').isMuted };
+          return { id: x.identity, nom: x.name || 'Invité', audio: x.metadata === 'audio', son: de('audio')?.track.mediaStreamTrack || null, image: (!de('video')?.isMuted && de('video')?.track.mediaStreamTrack) || null, muet: !de('audio') || de('audio').isMuted };
         }));
       };
       [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted].forEach((e) => salle.on(e, invites));
@@ -321,7 +321,7 @@ export class Participation {
     await salle.connect(url, token);
     // D'abord fermer l'accès, ensuite publier : le public ne reçoit rien avant la mise à l'antenne.
     this.appliquer();
-    await salle.localParticipant.publishTrack(flux.getVideoTracks()[0], { source: Track.Source.Camera, simulcast: true });
+    if (flux.getVideoTracks()[0]) await salle.localParticipant.publishTrack(flux.getVideoTracks()[0], { source: Track.Source.Camera, simulcast: true });
     this.voix = await salle.localParticipant.publishTrack(flux.getAudioTracks()[0], { source: Track.Source.Microphone, stopMicTrackOnMute: false });
     this.reglerMicro();
     this.surEtat('dedans');

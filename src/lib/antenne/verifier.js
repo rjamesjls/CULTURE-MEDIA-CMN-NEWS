@@ -64,13 +64,13 @@ export function verifierProgramme(d, connus) {
   const vus = new Set();
   const invites = (d.direct && Array.isArray(d.invites) ? d.invites : [])
     .filter((i) => /^invite-[\w-]{36}$/.test(i?.id) && !vus.has(i.id) && vus.add(i.id)).slice(0, INVITES_MAX)
-    .map((i) => ({ id: i.id, nom: texte(i.nom, 40), micro: i.micro !== false, volume: nombre(i.volume, 0, 100) ? i.volume : 100 }));
+    .map((i) => ({ id: i.id, nom: texte(i.nom, 40), micro: i.micro !== false, volume: nombre(i.volume, 0, 100) ? i.volume : 100, ...(i.audio === true ? { audio: true } : {}) }));
   const UUID = /^[a-f0-9-]{36}$/, v = d.vocal, s = d.sondage;
   const vocal = d.direct && v && UUID.test(v.id) && nombre(v.de, 1, 1e14) && nombre(v.duree, 0.1, 65) ? { id: v.id, nom: texte(v.nom, 40), de: Math.round(v.de), duree: v.duree } : null;
   const choix = Array.isArray(s?.choix) ? s.choix.map((c) => texte(c, 40).trim()).filter(Boolean).slice(0, 4) : [];
   const sondage = s && UUID.test(s.id) && texte(s.question, 120).trim() && choix.length > 1 ? { id: s.id, question: texte(s.question, 120).trim(), choix, ouvert: !!s.ouvert, image: !!s.image } : null;
   return {
-    vocal, sondage, messages: d.messages !== false,
+    vocal, sondage, messages: d.messages !== false, monter: d.monter !== false,
     titres, trDef, jingles, bande, ecran, montage, invites,
     defile: texte(d.defile, 400).trim(),
     debut: nombre(d.debut, 0, 1e14) ? Math.round(d.debut) : 0,

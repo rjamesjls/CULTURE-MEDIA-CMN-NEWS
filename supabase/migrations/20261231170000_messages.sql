@@ -1,4 +1,4 @@
--- Messages, réactions et votes du public pendant le direct. N'ajoute que trois tables ; rien d'existant n'est modifié.
+-- Messages, réactions, votes et demandes d'appel du public pendant le direct. N'ajoute que quatre tables ; rien d'existant n'est modifié.
 BEGIN;
 CREATE TABLE IF NOT EXISTS afoluku_radio.messages(
   id text PRIMARY KEY,
@@ -26,8 +26,24 @@ CREATE TABLE IF NOT EXISTS afoluku_radio.sondage_votes(
   cree bigint NOT NULL,
   PRIMARY KEY(sondage,visiteur)
 );
+CREATE TABLE IF NOT EXISTS afoluku_radio.demandes(
+  id text PRIMARY KEY,
+  visiteur text NOT NULL,
+  origine text NOT NULL,
+  nom text NOT NULL,
+  mot text NOT NULL DEFAULT '',
+  mode text NOT NULL CHECK(mode IN ('video','audio')),
+  etat text NOT NULL DEFAULT 'attente' CHECK(etat IN ('attente','acceptee','refusee','finie')),
+  identite text NOT NULL DEFAULT '',
+  cree bigint NOT NULL,
+  vu bigint NOT NULL,
+  decide bigint NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS demandes_visiteur ON afoluku_radio.demandes(visiteur,cree);
+CREATE INDEX IF NOT EXISTS demandes_vu ON afoluku_radio.demandes(vu);
+ALTER TABLE afoluku_radio.demandes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE afoluku_radio.messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE afoluku_radio.reactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE afoluku_radio.sondage_votes ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON afoluku_radio.messages,afoluku_radio.reactions,afoluku_radio.sondage_votes FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON afoluku_radio.messages,afoluku_radio.reactions,afoluku_radio.sondage_votes,afoluku_radio.demandes FROM PUBLIC,anon,authenticated;
 COMMIT;
