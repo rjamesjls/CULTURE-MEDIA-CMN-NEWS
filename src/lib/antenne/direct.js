@@ -9,6 +9,18 @@ const REFUS = {
 };
 const expliquer = (e, quoi) => new Error(REFUS[e.name]?.(quoi) || e.message);
 
+// Quand la connexion échoue, le serveur dit pourquoi.
+async function raisonRelais(e) {
+  const { relais } = await api('/api/antenne/direct').catch(() => ({}));
+  return {
+    absent: 'LiveKit n’est pas réglé dans Vercel.',
+    cle: 'LiveKit refuse la clé enregistrée dans Vercel. Il faut la renouveler.',
+    adresse: 'L’adresse LiveKit enregistrée dans Vercel n’existe plus.',
+    quota: 'Le forfait LiveKit du mois est épuisé.',
+    ok: `Ton réseau bloque la connexion du direct. Essaie en Wi-Fi ou en 4G. (${e?.message || 'connexion'})`,
+  }[relais] || 'Le relais du direct ne répond pas. La musique continue, réessaie dans un instant.';
+}
+
 export async function ouvrirCamera(avant) {
   try {
     return await navigator.mediaDevices.getUserMedia({ video: { facingMode: avant ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
@@ -69,7 +81,7 @@ export class Emission {
       });
       try {
         await salle.connect(acces.url, acces.token, { autoSubscribe: false });
-      } catch { throw new Error('Le relais du direct ne répond pas. La musique continue, réessaie dans un instant.'); }
+      } catch (e) { throw new Error(await raisonRelais(e)); }
       // Le micro entre fermé : rien ne s'entend avant que l'animateur appuie sur Parler.
       const son = this.sortie.stream.getAudioTracks()[0];
       son.enabled = false;

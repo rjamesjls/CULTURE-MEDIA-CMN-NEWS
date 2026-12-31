@@ -1,11 +1,13 @@
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { db, ApiError } from './server';
-export function cameraConfigured() { return !!(process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET); }
+// Un espace ou un retour à la ligne copié avec la clé suffit à la rendre invalide.
+const reglage = (nom) => (process.env[nom] || '').trim();
+export function cameraConfigured() { return !!(reglage('LIVEKIT_URL') && reglage('LIVEKIT_API_KEY') && reglage('LIVEKIT_API_SECRET')); }
 export function requireCameraConfig() {
     if (!cameraConfigured()) throw new ApiError(503, 'Le relais caméra reste à configurer : LIVEKIT_URL, LIVEKIT_API_KEY et LIVEKIT_API_SECRET dans Vercel. L’aperçu local reste disponible.');
     // Un serveur LiveKit de test sur la machine du développeur n'a pas de certificat.
-    const essai = process.env.NODE_ENV !== 'production' && process.env.LIVEKIT_URL.startsWith('ws://localhost');
-    if (!essai && !process.env.LIVEKIT_URL.startsWith('wss://')) throw new ApiError(503, 'LIVEKIT_URL doit commencer par wss://.');
+    const essai = process.env.NODE_ENV !== 'production' && reglage('LIVEKIT_URL').startsWith('ws://localhost');
+    if (!essai && !reglage('LIVEKIT_URL').startsWith('wss://')) throw new ApiError(503, 'LIVEKIT_URL doit commencer par wss://.');
 }
 let initialized;
 export async function initializeCamera() {
@@ -24,13 +26,13 @@ export async function cameraState() {
 }
 export async function cameraToken(session, publish = false) {
     requireCameraConfig();
-    const token = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity: publish ? `studio-${session}` : `viewer-${crypto.randomUUID()}`, ttl: '5m' });
+    const token = new AccessToken(reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { identity: publish ? `studio-${session}` : `viewer-${crypto.randomUUID()}`, ttl: '5m' });
     token.addGrant({roomJoin:true,room:`afoluku-${session}`,canPublish:publish,canSubscribe:!publish,canPublishData:false,...(publish?{canPublishSources:[TrackSource.CAMERA,TrackSource.MICROPHONE]}:{})});
-    return { url:process.env.LIVEKIT_URL, token:await token.toJwt(), session };
+    return { url:reglage('LIVEKIT_URL'), token:await token.toJwt(), session };
 }
 export async function removeCameraRoom(session) {
     if (!cameraConfigured()) return;
-    const client = new RoomServiceClient(process.env.LIVEKIT_URL.replace('wss://','https://'),process.env.LIVEKIT_API_KEY,process.env.LIVEKIT_API_SECRET);
+    const client = new RoomServiceClient(reglage('LIVEKIT_URL').replace('wss://','https://'),reglage('LIVEKIT_API_KEY'),reglage('LIVEKIT_API_SECRET'));
     try { await client.deleteRoom(`afoluku-${session}`); } catch { /* Expired rooms are also cleaned up by the provider. */ }
 }
 
@@ -40,4 +42,20 @@ export async function stopCurrentCamera() {
   const row=await db().prepare('DELETE FROM afoluku_radio.camera_state WHERE id=1 RETURNING session').first();
   if(row)await removeCameraRoom(row.session);
  }catch(error){if(error.code!=='42P01')throw error;}
+}
+
+/** État du relais, sans donnée sensible : sert à dire ce qui bloque un direct. */
+export async function etatRelais() {
+    if (!cameraConfigured()) return 'absent';
+    try {
+        const client = new RoomServiceClient(reglage('LIVEKIT_URL').replace(/^ws/, 'http'), reglage('LIVEKIT_API_KEY'), reglage('LIVEKIT_API_SECRET'), { requestTimeout: 8 });
+        await client.listRooms([]);
+        return 'ok';
+    } catch (e) {
+        console.error('Relais LiveKit', new URL(reglage('LIVEKIT_URL')).host, e.status ?? '', e.code ?? e.cause?.code ?? '', e.message);
+        if (e.status === 401 || e.status === 403) return 'cle';
+        if (e.status === 404 || e.cause?.code === 'ENOTFOUND') return 'adresse';
+        if (e.status === 429 || e.status === 402) return 'quota';
+        return 'muet';
+    }
 }

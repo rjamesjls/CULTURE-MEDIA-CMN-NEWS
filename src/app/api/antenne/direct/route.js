@@ -1,10 +1,19 @@
 import { admin, body, handle, json, ApiError, check } from '@/lib/afoluku-radio/server';
-import { cameraToken } from '@/lib/afoluku-radio/camera-server';
+import { cameraToken, etatRelais } from '@/lib/afoluku-radio/camera-server';
 import { autreRegie, ligne, pourLePublic } from '@/lib/antenne/serveur';
 export const dynamic = 'force-dynamic';
 
 // Une seule salle : si une autre régie s'y connecte, LiveKit fait sortir la première.
 const SALLE = 'antenne';
+
+// Dit si le relais répond. Aucun secret : seulement un mot, gardé trente secondes.
+let vu = { a: 0 };
+export async function GET() {
+  return handle(async () => {
+    if (Date.now() - vu.a > 30000) vu = { a: Date.now(), relais: await etatRelais() };
+    return json({ relais: vu.relais });
+  });
+}
 
 // Donne le droit d'entrer dans la salle du direct : la régie parle, le public écoute.
 export async function POST(req) {
