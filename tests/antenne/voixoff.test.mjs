@@ -1,7 +1,9 @@
+import { PREREGLAGES, reconnaitre, valeurs } from '../../src/lib/antenne/voix/prereglages.js';
+import { limiteurValide } from '../../src/lib/antenne/voix/traitement.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { limiterSortie, reglagesValides, filtresEq, reponse, actifs, baisseComp, reglageComp, FE, STYLES, NATUREL, niveau, crete, limiter, deesser, compresser, porte, traiter, mixer, filtre, passer } from '../../src/lib/antenne/voix/traitement.js';
-import { avecPistes, blocs, deplacer, poserSur, prisesUtiles, replier, duree, couper, supprimer, taire, extraire, remplacer, volume, fondu, assembler, silences, joints } from '../../src/lib/antenne/voix/montage.js';
+import { assemblerCotes, avecPistes, blocs, deplacer, poserSur, prisesUtiles, replier, duree, couper, supprimer, taire, extraire, remplacer, volume, fondu, assembler, silences, joints } from '../../src/lib/antenne/voix/montage.js';
 
 const sinus = (f, s, g = 0.5) => Float32Array.from({ length: s * FE }, (_, i) => g * Math.sin((2 * Math.PI * f * i) / FE));
 const rms = (x, a = 0, b = x.length) => { let s = 0; for (let i = a; i < b; i++) s += x[i] * x[i]; return Math.sqrt(s / (b - a)); };
@@ -97,4 +99,27 @@ test('limiteur final : plus fort, jamais au-dessus du plafond', () => {
   const v = () => { const x = voix(); return [x, x.slice()]; }, avant = v(), m = {}, apres = limiterSortie(v(), { gain: 12, plafond: -3 }, m);
   assert.ok(crete(apres[0]) <= 10 ** (-3 / 20) + 1e-4); assert.ok(niveau(apres) > niveau(avant) + 5); assert.ok(m.limiteur.some((x) => x > 1));
   const off = limiterSortie(v(), { actif: false, gain: 12, plafond: -12 }); assert.ok(Math.abs(niveau(off) - niveau(avant)) < 0.3);
+});
+
+test('stéréo : les côtés restent séparés, une prise mono reste au centre, les effets ne déplacent rien', () => {
+  const g = voix(), d = g.map((v) => v * 0.5), l = [{ prise: 'a', de: 0, a: g.length }];
+  assert.equal(assemblerCotes(l, new Map([['a', g]])).length, 1);
+  const [x, y] = assemblerCotes(l, new Map([['a', g], ['a/d', d]])); assert.ok(Math.abs(crete(y) / crete(x) - 0.5) < 0.01);
+  const [p, q] = traiter([x, y], NATUREL); let e = 0, f = 0; for (let i = 0; i < p.length; i++) { e += p[i] ** 2; f += q[i] ** 2; }
+  assert.ok(Math.abs(10 * Math.log10(e / f) - 6.02) < 0.3, `${10 * Math.log10(e / f)}`); assert.ok(Math.abs(niveau([p, q]) + 16) < 0.6);
+  // Le même son des deux côtés doit donner exactement le résultat mono.
+  const m = traiter(voix(), { ...NATUREL, chaleur: 30, reverb: 20 }), s = traiter([voix(), voix()], { ...NATUREL, chaleur: 30, reverb: 20 }); let pire = 0; for (let i = 0; i < m[0].length; i++) pire = Math.max(pire, Math.abs(m[0][i] - s[0][i])); assert.ok(pire < 1e-3, `${pire}`);
+});
+
+test('préréglages : vingt par effet, tous différents, valides, sans saturer', () => {
+  assert.equal(Object.keys(PREREGLAGES).length, 10);
+  for (const [m, { cles, liste }] of Object.entries(PREREGLAGES)) {
+    assert.equal(liste.length, 20, m); assert.equal(new Set(liste.map((l) => l[0])).size, 20, m);
+    liste.forEach((l, k) => {
+      assert.equal(l.length, cles.length + 1, l[0]); const v = valeurs(m, k); assert.equal(reconnaitre(m, v), k, `${m} ${l[0]}`);
+      if (m === 'fond') return assert.ok(v.volume <= 100 && v.creux <= 100 && v.intro <= 15 && v.fin <= 15);
+      const garde = m === 'limiteur' ? limiteurValide(v) : reglagesValides({ ...NATUREL, ...v }); for (const c of cles) assert.equal(garde[c], v[c], `${m} ${l[0]} ${c}`);
+      if (m !== 'limiteur') { const [x] = traiter(voix(1), { ...NATUREL, ...v }); assert.ok(x.every(Number.isFinite) && crete(x) <= 10 ** (-1.5 / 20) + 1e-4 && crete(x) > 0.05, `${m} ${l[0]}`); }
+    });
+  }
 });

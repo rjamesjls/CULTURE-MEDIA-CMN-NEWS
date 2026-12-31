@@ -43,6 +43,15 @@ export function assembler(l, prises) {
   return y;
 }
 
+/** Côté droit d'une prise stéréo, rangé à côté de la prise. */
+export const DROITE = '/d';
+/** Rend [voix] ou, dès qu'une prise est en stéréo, [gauche, droite]. Une prise mono reste au centre. */
+export function assemblerCotes(l, prises) {
+  const g = assembler(l, prises);
+  if (!l.some((m) => m.prise && prises.has(m.prise + DROITE))) return [g];
+  return [g, assembler(l, { get: (id) => prises.get(id + DROITE) || prises.get(id) })];
+}
+
 /** Silences à raccourcir : rend les zones à supprimer, de la dernière à la première. */
 export function silences(x, { mini = 0.7, garder = 0.35 } = {}) {
   const pas = 480, n = Math.floor(x.length / pas), e = new Float32Array(n);

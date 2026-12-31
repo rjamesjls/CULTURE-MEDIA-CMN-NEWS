@@ -157,3 +157,9 @@
 .vumetre .vu-micro span { font-size: 15px; font-weight: 600; color: #ffe98f; }
 .vumetre .vu-micro span[data-etat='bon'] { color: #7fe08a; }
 .vumetre .vu-micro span[data-etat='fort'] { color: #fff; background: #e30613; padding: 1px 8px; border-radius: 5px; }
+.voix-retour { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.voix-retour h2 { flex: 1; margin: 0; }
+.prereglages { display: flex; gap: 6px; margin-bottom: 10px; }
+.antenne.voix .prereglages select { flex: 1; min-width: 0; margin: 0; min-height: 44px; font-weight: 600; }
+.antenne.voix .prereglages button { flex: none; width: 48px; min-height: 44px; padding: 0; font-size: 26px; line-height: 1; background: #030304; }
+.voix-large + select { margin-top: 8px; }

@@ -41,6 +41,15 @@ export function enMono([a, b]) {
   return a.map((v, i) => (v + b[i]) / 2);
 }
 
+/** Garde les deux côtés s'ils sont vraiment différents, sinon passe en mono. */
+export function enStereo([a, b]) {
+  if (!b) return [a];
+  let d = 0; for (let i = 0; i < a.length; i += 7) d += (a[i] - b[i]) ** 2;
+  return d <= (energie(a) + energie(b)) * 1e-5 ? [a] : [a, b];
+}
+/** Un micro branché d'un seul côté donne une voix dans une seule oreille. */
+export const unSeulCote = ([a, b]) => { if (!b) return false; const x = energie(a), y = energie(b); return x > y * 200 || y > x * 200; };
+
 const REFUS = { NotAllowedError: 'Autorise le micro dans ton navigateur, puis réessaie.', NotFoundError: 'Je ne trouve pas de micro sur cet appareil.', NotReadableError: 'Une autre application utilise déjà ce micro. Ferme-la, puis réessaie.', OverconstrainedError: 'Ce micro n’est plus branché. Choisis-en un autre.' };
 export const DUREE_MAX = 20 * 60;
 
@@ -80,14 +89,15 @@ export class Micro {
   /** Une crête toutes les `pas` secondes. */
   get pas() { return 256 / (this.ctx?.sampleRate || FE); }
   commencer() { this.pics = []; this.paquets = []; this.debut = performance.now(); }
-  async finir() {
+  async finir(stereo) {
     // Le dernier paquet est encore en route quand on appuie sur Arrêter.
     await new Promise((r) => setTimeout(r, 110));
     const p = this.paquets || [], fe = this.ctx.sampleRate; this.paquets = null;
     const canaux = [0, 1].map((c) => { const x = new Float32Array(p.length * 4096); p.forEach((q, i) => x.set(q[c], i * 4096)); return x; });
     this.fermer();
     if (!p.length) return null;
-    return enMono(await convertir(canaux, fe));
+    const r = await convertir(canaux, fe);
+    return stereo ? enStereo(r) : [enMono(r)];
   }
   fermer() { this.vus = null; this.paquets = null; this.flux?.getTracks().forEach((t) => { t.onended = null; t.stop(); }); void this.ctx?.close().catch(() => {}); this.flux = this.ctx = null; }
 }

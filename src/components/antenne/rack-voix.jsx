@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { NATUREL, baisseComp, courbeChaleur, filtresEq, reglageComp, reponse, seuilPorte } from '@/lib/antenne/voix/traitement';
+import { PREREGLAGES, reconnaitre, valeurs } from '@/lib/antenne/voix/prereglages';
 import Potard from './potard';
 
 const C = { fond: '#030304', grille: '#2a2b36', texte: '#a9abbd', or: '#fcc817', blanc: '#ffffff', rouge: '#e30613', bleu: '#5a54ff', sombre: '#4a4b5c' };
@@ -43,6 +44,18 @@ function fondFreq(c, L, H, spectre) {
   c.lineTo(L, H); c.closePath(); c.fillStyle = '#0d069b'; c.fill();
 }
 
+/** Vingt préréglages par effet, à parcourir avec les flèches pendant l'écoute. */
+export function Prereglages({ module, v, choisir }) {
+  const { liste } = PREREGLAGES[module], k = reconnaitre(module, v), aller = (i) => choisir(valeurs(module, (i + liste.length) % liste.length));
+  return (
+    <div className="prereglages">
+      <button type="button" aria-label="Préréglage précédent" onClick={() => aller(k < 0 ? liste.length - 1 : k - 1)}>‹</button>
+      <select aria-label="Préréglage" value={k} onChange={(e) => aller(+e.target.value)}>{k < 0 && <option value={-1}>Mon réglage</option>}{liste.map(([n], i) => <option key={n} value={i}>{i + 1}. {n}</option>)}</select>
+      <button type="button" aria-label="Préréglage suivant" onClick={() => aller(k + 1)}>›</button>
+    </div>
+  );
+}
+
 /* ---------- Un module par effet ---------- */
 function Bruit({ r, regle, mesure }) {
   return <>
@@ -60,6 +73,7 @@ function Bruit({ r, regle, mesure }) {
     <div className="potards">
       <Potard nom="Nettoyage" v={r.bruit} defaut={NATUREL.bruit} change={regle('bruit')} />
       <Bascule nom="Grondement" aide="Vent, chocs sur la table, moteur" v={r.grondement} change={regle('grondement')} />
+      <Potard nom="Coupe sous" aide="Tout ce qui est plus grave est enlevé" v={r.grondementHz} min={40} max={180} pas={5} unite="Hz" log defaut={75} change={regle('grondementHz')} />
       <Bascule nom="Ronflement électrique" aide="Le « mmm » d’un câble ou d’une prise" v={r.ronflement} change={regle('ronflement')} />
     </div>
   </>;
@@ -82,7 +96,9 @@ function Souffles({ r, regle, mesure }) {
       for (let d = -80; d <= 0; d += 2) p.push([X(d), Y(d >= s ? d : Math.max(-80, d - Math.min(max, 1.5 * (s - d) + 3)))]);
       ligne(c, [[0, H], [w, 0]], C.sombre, 1); ligne(c, p, C.or, 3); c.setLineDash([4, 4]); ligne(c, [[X(s), 0], [X(s), H]], C.blanc, 1); c.setLineDash([]); mot(c, `${Math.round(s)} dB`, X(s) + 5, 12, C.blanc);
     }} />
-    <div className="potards"><Potard nom="Force" v={r.souffles} defaut={NATUREL.souffles} change={regle('souffles')} /></div>
+    <div className="potards"><Potard nom="Force" v={r.souffles} defaut={NATUREL.souffles} change={regle('souffles')} />
+      <Potard nom="Attente" aide="Le temps avant de baisser après un mot" v={r.porteTenue} min={20} max={600} pas={10} unite="ms" log defaut={120} change={regle('porteTenue')} />
+      <Potard nom="Fermeture" aide="Le temps pour baisser" v={r.porteFerme} min={10} max={400} pas={5} unite="ms" log defaut={60} change={regle('porteFerme')} /></div>
   </>;
 }
 const BANDES = [['graves', 'gravesHz', 'Graves', 60, 400], ['mediums', 'mediumsHz', 'Médiums', 150, 1500], ['presence', 'presenceHz', 'Présence', 1200, 7000], ['brillance', 'brillanceHz', 'Brillance', 6000, 15000]];
@@ -115,12 +131,13 @@ function Deesseur({ r, regle, mesure, spectre }) {
   return <>
     <Ecran aide="Aigus baissés sur les « s »" dessin={(c, L, H) => { const m = mesure(), v = m.tete === null ? 0 : m.mesures?.deesseur?.[Math.floor(m.tete * 100)] || 0, w = L * 0.55;
       c.save(); c.beginPath(); c.rect(0, 0, w, H); c.clip(); fondFreq(c, w, H, spectre);
-      const p = []; for (let x = 0; x <= w; x += 2) p.push([x, H * 0.25 + (borne((FX(5200) - x / w) / -0.05, 0, 1) * (v / 16) * H * 0.7)]);
-      const lim = []; const max = 3 + (r.deesseur / 100) * 13; for (let x = 0; x <= w; x += 2) lim.push([x, H * 0.25 + borne((FX(5200) - x / w) / -0.05, 0, 1) * (max / 16) * H * 0.7]);
+      const p = []; for (let x = 0; x <= w; x += 2) p.push([x, H * 0.25 + (borne((FX(r.deesseurHz * 1.08) - x / w) / -0.05, 0, 1) * (v / 16) * H * 0.7)]);
+      const lim = []; const max = 3 + (r.deesseur / 100) * 13, bord = r.deesseurHz * 1.08; for (let x = 0; x <= w; x += 2) lim.push([x, H * 0.25 + borne((FX(bord) - x / w) / -0.05, 0, 1) * (max / 16) * H * 0.7]);
       c.beginPath(); c.moveTo(0, H * 0.25); lim.forEach((q) => c.lineTo(...q)); c.lineTo(w, H * 0.25); c.fillStyle = 'rgba(227,6,19,0.35)'; c.fill(); ligne(c, p, C.or, 3); mot(c, 'Zone des « s »', w - 6, H * 0.25 - 14, C.blanc, 'right'); c.restore();
       c.save(); c.translate(w + 12, 0); c.beginPath(); c.rect(0, 0, L - w - 12, H); c.clip(); histoire(c, L - w - 12, H, m.mesures?.deesseur, m.tete, C.rouge, 18, L > 520 ? 'Baisse des « s »' : ''); c.restore();
     }} />
-    <div className="potards"><Potard nom="Force" v={r.deesseur} defaut={NATUREL.deesseur} change={regle('deesseur')} /></div>
+    <div className="potards"><Potard nom="Force" v={r.deesseur} defaut={NATUREL.deesseur} change={regle('deesseur')} />
+      <Potard nom="À partir de" aide="Plus bas, il adoucit aussi les « ch »" v={r.deesseurHz} min={3000} max={8000} pas={100} unite="Hz" log defaut={4800} change={regle('deesseurHz')} /></div>
   </>;
 }
 function Compresseur({ r, regle, mesure }) {
@@ -161,7 +178,7 @@ function Lampe({ r, regle, mesure }) {
       c.strokeStyle = C.texte; c.lineWidth = 2; c.beginPath(); c.roundRect(cx - 28, cy - 62, 56, 112, [28, 28, 8, 8]); c.stroke(); c.fillStyle = C.sombre; c.fillRect(cx - 22, cy + 52, 44, 12);
       ligne(c, [[cx - 12, cy + 48], [cx - 12, cy - 10], [cx, cy - 34], [cx + 12, cy - 10], [cx + 12, cy + 48]], r.chaleur ? C.or : C.sombre, 2.5);
     }} />
-    <div className="potards"><Potard nom="Chaleur" v={r.chaleur} defaut={0} change={regle('chaleur')} /><Bascule nom="Effet téléphone" aide="La voix passe dans un combiné" v={r.telephone} change={regle('telephone')} /></div>
+    <div className="potards"><Potard nom="Chaleur" v={r.chaleur} defaut={0} change={regle('chaleur')} /><Potard nom="Douceur" aide="Arrondit les aigus, comme une vieille bande" v={r.douceur} defaut={0} change={regle('douceur')} /><Bascule nom="Effet téléphone" aide="La voix passe dans un combiné" v={r.telephone} change={regle('telephone')} /></div>
   </>;
 }
 function Echo({ r, regler, regle }) {
@@ -192,7 +209,7 @@ function Reverb({ r, regler, regle }) {
       const px = t * L, py = (1 - a) * H; rond(c, borne(px, 12, L - 12), borne(py, 12, H - 12), 11, C.or);
     }} />
     <div className="potards"><Potard nom="Volume" v={r.reverb} defaut={0} change={regle('reverb')} /><Potard nom="Taille" v={r.reverbTaille} defaut={30} change={regle('reverbTaille')} />
-      <div className="pieces">{[['Cabine', 8, 5], ['Salon', 15, 25], ['Salle', 30, 60], ['Église', 45, 95]].map(([n, v, t]) => <button key={n} type="button" onClick={() => regler({ reverb: v, reverbTaille: t })} aria-pressed={r.reverb === v && r.reverbTaille === t}>{n}</button>)}</div>
+      <Potard nom="Départ" aide="Le temps avant que la pièce réponde : la voix reste plus nette" v={r.reverbPre} max={120} unite="ms" defaut={17} change={regle('reverbPre')} /><Potard nom="Clarté" aide="Pièce sombre à gauche, carrelage à droite" v={r.reverbTon} defaut={50} change={regle('reverbTon')} />
     </div>
   </>;
 }
@@ -229,6 +246,7 @@ export function Limiteur({ l, regler, mesure }) {
     <section className="module" data-marche={l.actif ? 'oui' : 'non'} aria-label="Limiteur">
       <header><div><h3>Limiteur</h3><p>Monte le son sans jamais dépasser le plafond. Il agit sur tout le mélange.</p></div>
         <button type="button" role="switch" className="marche" aria-checked={l.actif} onClick={() => regler({ actif: !l.actif })}>{l.actif ? 'Allumé' : 'Éteint'}</button></header>
+      <Prereglages module="limiteur" v={l} choisir={(v) => regler({ ...v, actif: true })} />
       <Ecran haut={230} tirer={(x, y) => regler({ plafond: Math.round(borne(-y * 24, -12, -0.5) * 2) / 2 })} aide="Son avant et après le limiteur. Tire la ligne rouge pour régler le plafond." dessin={(c, L, H) => {
         const { sortie, resume, tete } = mesure(), Y = (d) => borne(-d / 24, 0, 1) * (H - 4) + 2;
         for (const d of [-3, -6, -9, -12, -18]) { c.fillStyle = C.grille; c.fillRect(0, Y(d), L, 1); mot(c, `${d}`, L - 6, Y(d) - 7, C.texte, 'right'); }
@@ -278,6 +296,7 @@ export default function RackVoix({ r, regler, mesure, spectre, suite, ouvert, se
         <section className="module" data-marche={marche(ouvert) ? 'oui' : 'non'} aria-label={nom}>
           <header><div><h3>{nom}</h3><p>{aide}</p></div>
             <button type="button" role="switch" className="marche" aria-checked={marche(ouvert)} onClick={() => basculer(ouvert)}>{marche(ouvert) ? 'Allumé' : 'Éteint'}</button></header>
+          <Prereglages module={ouvert} v={r} choisir={(v) => regler({ ...v, eteint: r.eteint.filter((x) => x !== ouvert) })} />
           <Module r={r} regle={regle} regler={regler} mesure={mesure} spectre={spectre} eteint={!marche(ouvert)} />
         </section>
       )}

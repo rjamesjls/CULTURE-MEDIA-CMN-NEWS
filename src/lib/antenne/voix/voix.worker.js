@@ -1,6 +1,6 @@
 // Atelier de la voix off, hors de l'affichage : nettoyage, montage, effets, mélange et fichier final.
 import { actifs, finir, limiter, limiterSortie, mixer, niveau, traiter, FE } from './traitement.js';
-import { assembler, resumer, silences } from './montage.js';
+import { DROITE, assemblerCotes, resumer, silences } from './montage.js';
 
 const REPERE = 4800, APRES = 9600; // comme dans enligne.js
 const brutes = new Map(), propres = new Map();
@@ -26,7 +26,7 @@ async function nettoyer(id, dire) {
 // Mélange de la prise d'origine et de la prise nettoyée, selon la force demandée.
 async function sources(morceaux, bruit, dire) {
   const r = new Map();
-  for (const id of new Set(morceaux.filter((m) => m.prise).map((m) => m.prise))) {
+  for (const id of new Set(morceaux.filter((m) => m.prise).flatMap((m) => [m.prise, m.prise + DROITE]))) {
     const x = brutes.get(id);
     if (!x) continue;
     if (!bruit) { r.set(id, x); continue; }
@@ -43,15 +43,18 @@ async function sources(morceaux, bruit, dire) {
 // Volume par centième de seconde, pour dessiner la voix avant nettoyage.
 function cretes(x) { const r = new Float32Array(Math.ceil(x.length / 480)); for (let k = 0; k < r.length; k++) { let m = 0; for (let i = k * 480, j = Math.min(x.length, i + 480); i < j; i++) { const v = Math.abs(x[i]); if (v > m) m = v; } r[k] = m; } return r; }
 
+// Pour l'écran et les silences : le plus fort des deux côtés.
+const centre = ([a, b]) => (b ? a.map((v, i) => (Math.abs(b[i]) > Math.abs(v) ? b[i] : v)) : a);
+
 // Une piste n'est recalculée que si elle a changé.
 const pretes = new Map();
 async function preparer({ pistes, effets, cible }, dire) {
   for (const x of pistes) {
     const reglages = { ...x.reglages, cible }, cle = JSON.stringify([x.morceaux, reglages, effets]);
     if (pretes.get(x.id)?.cle === cle) continue;
-    const mesures = {}, voix = assembler(x.morceaux, await sources(x.morceaux, effets ? actifs(reglages).bruit : 0, dire));
+    const mesures = {}, voix = assemblerCotes(x.morceaux, await sources(x.morceaux, effets ? actifs(reglages).bruit : 0, dire));
     dire(0.9);
-    pretes.set(x.id, { cle, canaux: effets ? traiter(voix, reglages, mesures) : finir([voix.slice(), voix.slice()], cible), info: { resume: resumer(voix), propre: cretes(voix), brut: cretes(assembler(x.morceaux, brutes)), mesures, duree: voix.length / FE } });
+    pretes.set(x.id, { cle, canaux: effets ? traiter(voix, reglages, mesures) : finir([voix[0].slice(), (voix[1] || voix[0]).slice()], cible), info: { resume: resumer(centre(voix)), propre: cretes(centre(voix)), brut: cretes(centre(assemblerCotes(x.morceaux, brutes))), mesures, duree: voix[0].length / FE } });
   }
   for (const k of pretes.keys()) if (!pistes.some((x) => x.id === k)) pretes.delete(k);
 }
@@ -67,8 +70,7 @@ function melanger({ pistes, effets, musique, cible, limiteur }, mesures) {
 }
 
 const faire = {
-  prise({ id, pcm }) { brutes.set(id, pcm); propres.delete(id); },
-  oublier({ id }) { brutes.delete(id); propres.delete(id); },
+  prise({ id, canaux }) { canaux.forEach((c, k) => { brutes.set(id + (k ? DROITE : ''), c); propres.delete(id + (k ? DROITE : '')); }); },
   vider() { brutes.clear(); propres.clear(); pretes.clear(); fond = null; dernier = null; },
   fond({ canaux }) { fond = canaux; },
   async rendre(d, dire) {
@@ -81,16 +83,16 @@ const faire = {
   },
   // Les autres pistes seules, à entendre au casque pendant qu'on enregistre.
   async accompagner(d, dire) { await preparer(d, dire); const { canaux, intro } = melanger(d); return [{ canaux: canaux.map((c) => c.slice()), intro }]; },
-  async silences({ morceaux, bruit, options }, dire) { return [{ zones: silences(assembler(morceaux, await sources(morceaux, Math.max(bruit, 80), dire)), options) }]; },
+  async silences({ morceaux, bruit, options }, dire) { return [{ zones: silences(centre(assemblerCotes(morceaux, await sources(morceaux, Math.max(bruit, 80), dire))), options) }]; },
   // Prise allégée pour la garder en ligne : environ 1 Mo par minute, avec un repère pour la recaler (voir enligne.js).
   async compresser({ id }) {
-    const x = brutes.get(id);
+    const x = brutes.get(id), d = brutes.get(id + DROITE);
     if (!x) throw new Error('Cette prise n’est plus là.');
     const { createMp3Encoder } = await import('wasm-media-encoders');
     const e = await createMp3Encoder();
-    e.configure({ sampleRate: FE, channels: 1, bitrate: 160 });
-    const y = new Float32Array(REPERE + APRES + x.length + FE * 0.2); y[REPERE] = 1; y[REPERE + 1] = -1; y.set(x, REPERE + APRES);
-    const bouts = []; for (let i = 0; i < y.length; i += FE * 10) bouts.push(e.encode([y.subarray(i, i + FE * 10)]).slice());
+    e.configure({ sampleRate: FE, channels: d ? 2 : 1, bitrate: d ? 224 : 160 });
+    const cotes = (d ? [x, d] : [x]).map((c) => { const y = new Float32Array(REPERE + APRES + x.length + FE * 0.2); y[REPERE] = 1; y[REPERE + 1] = -1; y.set(c, REPERE + APRES); return y; });
+    const bouts = []; for (let i = 0; i < cotes[0].length; i += FE * 10) bouts.push(e.encode(cotes.map((y) => y.subarray(i, i + FE * 10))).slice());
     bouts.push(e.finalize().slice());
     return [{ fichier: new Blob(bouts, { type: 'audio/mpeg' }) }];
   },

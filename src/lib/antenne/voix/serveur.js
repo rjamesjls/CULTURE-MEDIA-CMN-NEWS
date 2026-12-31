@@ -60,7 +60,7 @@ export async function garder(user, { id: voix, version, projet }) {
   const sons = await sonsDe(voix), la = new Set(sons.map((s) => s.id)), sert = new Set(prisesUtiles(projet));
   if ([...sert].some((x) => !la.has(x))) throw new ApiError(409, 'Il manque une prise en ligne.');
   const { nom, pistes, active, cible, limiteur, morceaux, reglages, style, fond, texte } = projet;
-  const contenu = JSON.stringify({ nom, pistes, active, cible, limiteur, morceaux, reglages, style, fond, texte, prises: projet.prises.filter((x) => sert.has(x?.id)).map(({ id: i, nom: n, n: l }) => ({ id: i, nom: String(n).slice(0, 80), n: l })) });
+  const contenu = JSON.stringify({ nom, pistes, active, cible, limiteur, morceaux, reglages, style, fond, texte, prises: projet.prises.filter((x) => sert.has(x?.id)).map(({ id: i, nom: n, n: l, stereo }) => ({ id: i, nom: String(n).slice(0, 80), n: l, ...(stereo ? { stereo: true } : {}) })) });
   const r = await lire(user, voix), t = Date.now();
   if (r) {
     const { meta } = await db().prepare(`UPDATE ${T} SET projet=?,version=version+1,modifie=? WHERE id=? AND version=?`).bind(contenu, t, voix, version).run();

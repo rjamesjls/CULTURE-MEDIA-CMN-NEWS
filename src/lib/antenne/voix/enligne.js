@@ -38,7 +38,8 @@ export async function rapporter(id, dire = () => {}) {
     if (!prise) continue;
     const r = await fetch(s.url);
     if (!r.ok) throw new Error('Une prise ne se télécharge pas. Réessaie dans un instant.');
-    await P.garderSon(s.id, caler((await decoder(await r.arrayBuffer()))[0], prise.n));
+    const canaux = await decoder(await r.arrayBuffer());
+    await P.garderPrise(s.id, (prise.stereo ? canaux : canaux.slice(0, 1)).map((c) => caler(c, prise.n)));
   }
   const p = { ...ici, id, ...projet, prises: [...projet.prises, ...(ici?.prises || []).filter((x) => !projet.prises.some((y) => y.id === x.id))], maj: Date.now() };
   p.sync = { version, sons: sons.map((s) => s.id), contenu: contenu(p) };
