@@ -1,36 +1,34 @@
-/** Pendant le direct : un appui sur une scène et elle est chez le public, sans passer par Preview. */
-export default function ScenesDirect({ v }) {
-  if (!v.direct) return null;
+function Carte({ x, v }) {
   return (
-    <div className="scenes-direct" role="group" aria-label="Changer de scène directement à l’antenne">
-      {v.scenes.map((x) => (
-        <button key={x.id} type="button" onClick={x.envoyer} disabled={x.sans} aria-pressed={x.antenne} aria-label={`${x.nom}, ${x.antenne ? 'à l’antenne' : x.sans ? 'aucun invité connecté' : 'passer directement à l’antenne'}`}>
-          {x.icone && <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={x.icone} /></svg>}
-          {x.nom}
+    <div className="carte-scene" style={{ borderColor: x.cadre }}>
+      <div className="carte-nom">
+        <span aria-hidden="true" style={{ background: x.fond, color: x.encre }}>
+          {x.icone ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={x.icone} /></svg> : 'Aa'}
+        </span>
+        <b>{x.nom}</b>
+      </div>
+      <div className="carte-choix">
+        <button type="button" className="carte-preparer" onClick={x.choisir} aria-pressed={x.actif} disabled={x.non} aria-label={x.aide}>Preview</button>
+        <button type="button" className="carte-direct" onClick={x.envoyer} disabled={!v.direct || x.sans} aria-pressed={x.antenne} aria-label={`${x.nom} : ${x.antenne ? 'à l’antenne' : 'passer directement à l’antenne'}`} title={!v.direct ? 'Disponible quand tu es en direct' : x.sans ? 'Aucun invité connecté' : undefined}>
+          Direct
         </button>
-      ))}
+      </div>
     </div>
   );
 }
 
-/** Toutes les scènes sous les écrans : la carte prépare dans Preview, « Direct » envoie tout de suite au public. */
+/** Chaque scène a deux boutons : « Preview » la prépare, « Direct » l'envoie tout de suite au public. */
 export function CartesScenes({ v }) {
   return (
     <section className="cartes-scenes" aria-label="Scènes">
-      {v.scenes.map((x) => (
-        <div key={x.id} style={{ borderColor: x.cadre }}>
-          <button type="button" className="carte-preparer" onClick={x.choisir} aria-pressed={x.actif} disabled={x.non} aria-label={x.aide}>
-            <span aria-hidden="true" style={{ background: x.fond, color: x.encre }}>
-              {x.icone ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={x.icone} /></svg> : 'Aa'}
-            </span>
-            <b>{x.nom}</b>
-          </button>
-          <button type="button" className="carte-direct" onClick={x.envoyer} disabled={!v.direct || x.sans} aria-pressed={x.antenne} aria-label={`${x.nom} : ${x.antenne ? 'à l’antenne' : 'passer directement à l’antenne'}`} title={!v.direct ? 'Disponible quand tu es en direct' : x.sans ? 'Aucun invité connecté' : undefined}>
-            {x.antenne ? 'À l’antenne' : 'Direct'}
-          </button>
-        </div>
-      ))}
+      {v.scenes.map((x) => <Carte key={x.id} x={x} v={v} />)}
       <button type="button" className="carte-nouvelle" onClick={v.sNouvelle}>+ Nouvelle scène</button>
     </section>
   );
+}
+
+/** Téléphone : les mêmes cartes, sur une rangée à faire glisser, au-dessus du micro. */
+export default function ScenesDirect({ v }) {
+  if (v.vS || (!v.direct && !v.vA)) return null;
+  return <div className="scenes-direct" role="group" aria-label="Scènes">{v.scenes.map((x) => <Carte key={x.id} x={x} v={v} />)}</div>;
 }

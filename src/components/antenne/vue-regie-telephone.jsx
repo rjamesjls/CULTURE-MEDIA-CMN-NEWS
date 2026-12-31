@@ -3,7 +3,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import Camera from './camera';
-import ScenesDirect from './scenes-direct';
+import ScenesDirect, { CartesScenes } from './scenes-direct';
 import BarreLecture from './barre-lecture';
 import Emissions from './emissions';
 import Niveau from './niveau';
@@ -2586,101 +2586,7 @@ export default function VueRegieTelephone({ v }) {
                 </>
               )}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
-              {v.scenes.map((x, i_x) => (
-                <Fragment key={i_x}>
-                  <button
-                    onClick={x.choisir}
-                    aria-pressed={x.actif}
-                    disabled={x.non}
-                    aria-label={x.aide}
-                    style={{
-                      boxSizing: 'border-box',
-                      minWidth: '0',
-                      padding: '5px',
-                      border: `3px solid ${x.cadre}`,
-                      borderRadius: '16px',
-                      background: '#2A2B36',
-                      color: '#FFFFFF',
-                      textAlign: 'left',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        boxSizing: 'border-box',
-                        width: '100%',
-                        aspectRatio: '16 / 9',
-                        borderRadius: '9px',
-                        overflow: 'hidden',
-                        padding: '6px 10px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        background: x.fond,
-                        color: x.encre,
-                        fontFamily: 'Montserrat, sans-serif',
-                        fontWeight: '900',
-                        fontStyle: 'italic',
-                        fontSize: '15px',
-                        lineHeight: '1.1',
-                        letterSpacing: '-0.02em',
-                        textAlign: 'center',
-                        overflowWrap: 'anywhere',
-                      }}
-                    >
-                      {x.dessin && (
-                        <>
-                          <svg
-                            width="38"
-                            height="38"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke={x.encre}
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d={x.icone} />
-                          </svg>
-                        </>
-                      )}
-                      {x.titre}
-                    </span>
-                    <span style={{ padding: '0 5px', fontWeight: '600', fontSize: '16px', lineHeight: '1.25', overflowWrap: 'anywhere' }}>{x.nom}</span>
-                    <span style={{ padding: '0 5px 4px', fontSize: '14px', lineHeight: '1.25', color: x.etatC }}>{x.etat}</span>
-                  </button>
-                </Fragment>
-              ))}
-              <button
-                onClick={v.sNouvelle}
-                style={{
-                  boxSizing: 'border-box',
-                  minWidth: '0',
-                  minHeight: '120px',
-                  padding: '10px',
-                  border: '2px dashed #FCC817',
-                  borderRadius: '16px',
-                  background: 'transparent',
-                  color: '#FCC817',
-                  fontWeight: '600',
-                  fontSize: '16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
-                <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FCC817" strokeWidth="2.4" strokeLinecap="round">
-                  <path d="M12 5V19M5 12H19" />
-                </svg>
-                Nouvelle scène
-              </button>
-            </div>
+            <CartesScenes v={v} />
             {v.sEdition && <EditeurScene v={v} />}
           </main>
           <div style={{ flex: 'none', padding: '12px 20px', background: '#030304' }}>
