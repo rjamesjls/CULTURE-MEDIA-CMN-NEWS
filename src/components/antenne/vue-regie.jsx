@@ -3,6 +3,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import Camera from './camera';
+import BarreLecture from './barre-lecture';
 
 export default function VueRegie({ v }) {
   const habillage = (
@@ -297,147 +298,147 @@ export default function VueRegie({ v }) {
         lineHeight: '1.45',
       }}
     >
-      <header
-        style={{
-          background: v.bandeau,
-          color: v.bandeauTexte,
-          padding: '12px max(4vw, 16px)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px 24px',
-          position: 'sticky',
-          top: '0',
-          zIndex: '20',
-        }}
-      >
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 24px' }}>
-          <h1
-            style={{
-              margin: '0',
-              fontFamily: 'Montserrat, sans-serif',
-              fontWeight: '900',
-              fontStyle: 'italic',
-              fontSize: '32px',
-              lineHeight: '1',
-              letterSpacing: '-0.04em',
-            }}
-          >
-            Régie
-          </h1>
-          <div style={{ fontWeight: '600', fontSize: '18px' }}>{v.statut}</div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              minHeight: '36px',
-              padding: '0 14px',
-              borderRadius: '10px',
-              background: '#030304',
-              color: '#FFFFFF',
-              fontWeight: '600',
-              fontSize: '18px',
-            }}
-          >
-            <svg
-              aria-hidden="true"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ flex: 'none' }}
+      <div className="regie-haut">
+        <header
+          style={{
+            background: v.bandeau,
+            color: v.bandeauTexte,
+            padding: '12px max(4vw, 16px)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px 24px',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 24px' }}>
+            <h1
+              style={{
+                margin: '0',
+                fontFamily: 'Montserrat, sans-serif',
+                fontWeight: '900',
+                fontStyle: 'italic',
+                fontSize: '32px',
+                lineHeight: '1',
+                letterSpacing: '-0.04em',
+              }}
             >
-              <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z" />
-            </svg>
-            {v.auditeurs}
-          </div>
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-          <Link
-            href="/admin/regie/musique"
-            style={{
-              boxSizing: 'border-box',
-              minHeight: '50px',
-              padding: '0 26px',
-              borderRadius: '30px',
-              background: '#FFFFFF',
-              color: '#030304',
-              display: 'flex',
-              alignItems: 'center',
-              textDecoration: 'none',
-              fontFamily: 'Montserrat, sans-serif',
-              fontWeight: '800',
-              fontSize: '18px',
-            }}
-          >
-            Musique
-          </Link>
-          <button
-            onClick={v.mBascule}
-            aria-pressed={v.monitor}
-            aria-label={v.mNom}
-            data-retour=""
-            style={{
-              flex: 'none',
-              boxSizing: 'border-box',
-              minHeight: '50px',
-              padding: '0 24px',
-              gap: '10px',
-              borderRadius: '30px',
-              fontSize: '17px',
-              border: '0',
-              background: v.mFond,
-              color: '#FFFFFF',
-              fontWeight: '600',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <svg
-              aria-hidden="true"
-              width="26"
-              height="26"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ flex: 'none' }}
+              Régie
+            </h1>
+            <div style={{ fontWeight: '600', fontSize: '18px' }}>{v.statut}</div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                minHeight: '36px',
+                padding: '0 14px',
+                borderRadius: '10px',
+                background: '#030304',
+                color: '#FFFFFF',
+                fontWeight: '600',
+                fontSize: '18px',
+              }}
             >
-              <path d={v.mIcone} />
-            </svg>
-            {v.mNom}
-          </button>
-          {v.pret.voix && (
-            <>
-              <button
-                onClick={v.antenne}
-                style={{
-                  minHeight: '50px',
-                  padding: '0 22px',
-                  border: '0',
-                  borderRadius: '30px',
-                  background: '#030304',
-                  color: '#FFFFFF',
-                  fontFamily: 'Montserrat, sans-serif',
-                  fontWeight: '800',
-                  fontSize: '18px',
-                }}
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ flex: 'none' }}
               >
-                {v.antenneNom}
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+                <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z" />
+              </svg>
+              {v.auditeurs}
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <Link
+              href="/admin/regie/musique"
+              style={{
+                boxSizing: 'border-box',
+                minHeight: '50px',
+                padding: '0 26px',
+                borderRadius: '30px',
+                background: '#FFFFFF',
+                color: '#030304',
+                display: 'flex',
+                alignItems: 'center',
+                textDecoration: 'none',
+                fontFamily: 'Montserrat, sans-serif',
+                fontWeight: '800',
+                fontSize: '18px',
+              }}
+            >
+              Musique
+            </Link>
+            <button
+              onClick={v.mBascule}
+              aria-pressed={v.monitor}
+              aria-label={v.mNom}
+              data-retour=""
+              style={{
+                flex: 'none',
+                boxSizing: 'border-box',
+                minHeight: '50px',
+                padding: '0 24px',
+                gap: '10px',
+                borderRadius: '30px',
+                fontSize: '17px',
+                border: '0',
+                background: v.mFond,
+                color: '#FFFFFF',
+                fontWeight: '600',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                width="26"
+                height="26"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ flex: 'none' }}
+              >
+                <path d={v.mIcone} />
+              </svg>
+              {v.mNom}
+            </button>
+            {v.pret.voix && (
+              <>
+                <button
+                  onClick={v.antenne}
+                  style={{
+                    minHeight: '50px',
+                    padding: '0 22px',
+                    border: '0',
+                    borderRadius: '30px',
+                    background: '#030304',
+                    color: '#FFFFFF',
+                    fontFamily: 'Montserrat, sans-serif',
+                    fontWeight: '800',
+                    fontSize: '18px',
+                  }}
+                >
+                  {v.antenneNom}
+                </button>
+              </>
+            )}
+          </div>
+        </header>
+        <BarreLecture v={v} />
+      </div>
       <main style={{ padding: '28px max(4vw, 16px) 44px', display: 'flex', flexWrap: 'wrap', gap: '24px', alignItems: 'flex-start' }}>
         {v.pret.voix && (
           <>
@@ -3110,100 +3111,8 @@ export default function VueRegie({ v }) {
                 ))}
               </div>
             </div>
-            <input
-              id="position"
-              type="range"
-              min="0"
-              max={v.cSec}
-              value={v.pos}
-              onChange={v.deplacer}
-              aria-label="Position dans le titre"
-              style={{ display: 'block', boxSizing: 'border-box', width: '100%', height: '44px', margin: '4px 0 0', accentColor: '#030304' }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '600' }}>
-              <span>{v.cPos}</span>
-              <span>{v.cDuree}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', margin: '10px 0 14px' }}>
-              <button
-                onClick={v.precedent}
-                aria-label="Titre précédent"
-                style={{
-                  flex: 'none',
-                  width: '56px',
-                  height: '56px',
-                  border: '0',
-                  borderRadius: '50%',
-                  background: '#030304',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26">
-                  <path d="M4 4H8V22H4ZM23 4V22L10 13Z" fill="#FCC817" />
-                </svg>
-              </button>
-              <button
-                onClick={v.lire}
-                aria-label={v.lNom}
-                style={{
-                  flex: 'none',
-                  width: '76px',
-                  height: '76px',
-                  border: '0',
-                  borderRadius: '50%',
-                  background: '#030304',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26">
-                  <path d={v.lIcone} fill="#FCC817" />
-                </svg>
-              </button>
-              <button
-                onClick={v.stop}
-                aria-label="Arrêter la musique"
-                style={{
-                  flex: 'none',
-                  width: '56px',
-                  height: '56px',
-                  border: '0',
-                  borderRadius: '50%',
-                  background: '#030304',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26">
-                  <path d="M5 5H21V21H5Z" fill="#FCC817" />
-                </svg>
-              </button>
-              <button
-                onClick={v.suivant}
-                aria-label="Titre suivant"
-                style={{
-                  flex: 'none',
-                  width: '56px',
-                  height: '56px',
-                  border: '0',
-                  borderRadius: '50%',
-                  background: '#030304',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26">
-                  <path d="M22 4H18V22H22ZM3 4V22L16 13Z" fill="#FCC817" />
-                </svg>
-              </button>
-            </div>
 
-            <div style={{ fontWeight: '600', marginBottom: '6px' }}>Boucle</div>
+            <div style={{ fontWeight: '600', marginTop: '16px', marginBottom: '6px' }}>Boucle</div>
             <div role="group" aria-label="Mode boucle" style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
               {v.boucles.map((b, i_b) => (
                 <Fragment key={i_b}>

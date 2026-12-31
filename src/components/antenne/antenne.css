@@ -105,3 +105,27 @@ body:has(.antenne) { padding-bottom: 0; background: #030304; }
 .hab-defile > b { font-size: 3.6cqw; font-style: normal; font-weight: 800; }
 .hab-defile > div { flex: 1; min-width: 0; overflow: hidden; line-height: 8.4cqw; font-weight: 600; font-size: 3.4cqw; }
 @media (max-width: 800px) { .hab-mention { font-size: 3.2cqw; padding: 0.8cqw 1.8cqw; } .hab-mention i { width: 1.8cqw; height: 1.8cqw; } }
+
+/* Barre de lecture de la régie */
+.regie-haut { position: sticky; top: 0; z-index: 20; flex: none; }
+.lecture { box-sizing: border-box; display: grid; grid-template-columns: minmax(140px, 1fr) auto minmax(220px, 1.6fr); align-items: center; gap: 4px 24px; padding: 8px max(4vw, 16px); background: #1b1c25; color: #fff; border-bottom: 1px solid #3a3b48; }
+.lecture-titre { min-width: 0; line-height: 1.25; }
+.lecture-titre b, .lecture-titre span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lecture-titre b { font-family: Montserrat, sans-serif; font-weight: 800; }
+.lecture-titre span { font-size: 14px; color: #d6d7e0; }
+.lecture-boutons { display: flex; align-items: center; gap: 8px; }
+.lecture-boutons button { flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: #3a3b48; color: #fff; display: grid; place-items: center; }
+.lecture-boutons button[data-grand] { width: 54px; height: 54px; background: #fcc817; color: #030304; }
+.lecture-temps { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lecture-temps input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: #fcc817; }
+@media (max-width: 760px) {
+  .lecture { grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 6px 20px 0; }
+  .lecture-boutons { gap: 6px; }
+  .lecture-boutons button { width: 44px; height: 44px; }
+  .lecture-boutons button[data-grand] { width: 48px; height: 48px; }
+  .lecture-temps { grid-column: 1 / -1; }
+  .lecture-temps input { height: 34px; }
+}
+.antenne .micro { flex: none; margin: 8px 20px; min-height: 60px; padding: 6px 18px; border: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 14px; text-align: left; font-size: 13px; line-height: 1.3; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.micro svg { flex: none; }
+.micro b { display: block; font-family: Montserrat, sans-serif; font-weight: 800; font-size: 18px; line-height: 1.2; }
